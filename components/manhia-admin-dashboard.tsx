@@ -1093,11 +1093,20 @@ export function ManhiaAdminDashboard({
   });
 
   useEffect(() => {
+    // So atualiza com a aba visivel (aba esquecida em segundo plano nao deve consultar o
+    // historico inteiro o dia todo) e ao voltar para a aba.
     const interval = window.setInterval(() => {
-      handlePollingPedidos();
-    }, 20000);
+      if (document.visibilityState === "visible") handlePollingPedidos();
+    }, 30000);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") handlePollingPedidos();
+    };
+    document.addEventListener("visibilitychange", onVisible);
 
-    return () => window.clearInterval(interval);
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
   }, []);
 
   const resetForm = () => {
