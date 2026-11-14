@@ -227,8 +227,21 @@ export function PedidoCheckout({
   const isCentoProduct = produto.categoria === "CENTO";
   const isValentinesTheme = siteTheme === "NAMORADOS";
   const isSaoJoaoTheme = siteTheme === "SAO_JOAO";
-  const isDefaultTheme = siteTheme === "PADRAO";
-  const themeStyle = {
+  const isBlackTheme = siteTheme === "BLACK";
+  // O Black usa os mesmos textos do padrão, só com a paleta rosa-claro e chocolate.
+  const isDefaultTheme = siteTheme === "PADRAO" || isBlackTheme;
+  const themeStyle = (isBlackTheme ? {
+    "--theme-accent": "#4a2326",
+    "--theme-accent-hover": "#33191b",
+    "--theme-accent-dark": "#4a2326",
+    "--theme-surface": "#ffeaf1",
+    "--theme-border": "#ecc3d0",
+    "--theme-text": "#3a1c1f",
+    "--theme-muted": "#6a4247",
+    "--theme-strong": "#2e1517",
+    "--theme-hover": "#ffe1ea",
+    "--theme-highlight": "#ffd1e0",
+  } : {
     "--theme-accent": isDefaultTheme ? "#e000cf" : "#8a0f78",
     "--theme-accent-hover": isDefaultTheme ? "#b800aa" : "#6b0f5c",
     "--theme-accent-dark": isDefaultTheme ? "#8f147b" : "#0f5d22",
@@ -239,7 +252,7 @@ export function PedidoCheckout({
     "--theme-strong": isDefaultTheme ? "#4d0e40" : "#0b2d16",
     "--theme-hover": isDefaultTheme ? "#ffe4fa" : "#eff8d0",
     "--theme-highlight": isDefaultTheme ? "#bff2ec" : "#ffef8d",
-  } as CSSProperties;
+  }) as CSSProperties;
   const minDeliveryDate = useMemo(
     () => getMinDeliveryDate(businessStatus.minimumLeadHours),
     [businessStatus.minimumLeadHours]

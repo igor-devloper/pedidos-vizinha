@@ -13,6 +13,25 @@ export function HideOnAdmin({ children }: { children: ReactNode }) {
   return pathname?.startsWith("/manhia") ? null : <>{children}</>;
 }
 
+/** Conteúdo do site; a classe vz-site liga os títulos do tema (não vale no painel /manhia). */
+export function SiteMain({ children }: { children: ReactNode }) {
+  const pathname = usePathname();
+  return (
+    <main id="conteudo" className={pathname?.startsWith("/manhia") ? undefined : "vz-site"}>
+      {children}
+    </main>
+  );
+}
+
+/** Faixa xadrez do tema Black da Vizinha (enfeite; some no painel). */
+export function ThemeChecker() {
+  return (
+    <HideOnAdmin>
+      <div className="vz-checker" aria-hidden="true" />
+    </HideOnAdmin>
+  );
+}
+
 export function SiteHeader() {
   return (
     <HideOnAdmin>

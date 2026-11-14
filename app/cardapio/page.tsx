@@ -50,6 +50,7 @@ const ACCENTS: Record<string, string> = {
   NAMORADOS: "#8a0f78",
   SAO_JOAO: "#8a0f78",
   COPA: "#8a0f78",
+  BLACK: "#4a2326",
 };
 
 const TAGLINES: Record<string, { eyebrow: string; lead: string }> = {
@@ -64,6 +65,10 @@ const TAGLINES: Record<string, { eyebrow: string; lead: string }> = {
   SAO_JOAO: {
     eyebrow: "São João da Vizinha",
     lead: "Salgados para o arraiá. Escolha, encomende e pronto.",
+  },
+  BLACK: {
+    eyebrow: "Black da Vizinha · salgados de lanche",
+    lead: "Entrega grátis do Centro de Cabedelo até Camalaú. Escolha seus salgados e finalize aqui mesmo.",
   },
 };
 

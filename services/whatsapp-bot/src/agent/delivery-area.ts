@@ -43,8 +43,8 @@ export function checkDeliveryArea(fees: DeliveryAreaFee[], neighborhood: string,
  */
 export const LOCAL_DELIVERY_FEES: DeliveryAreaFee[] = [
   {
-    area: "Ponta de Matos a Jardim Manguinhos",
-    fee: 5,
+    area: "Do Centro de Cabedelo até Camalaú",
+    fee: 0,
     neighborhoods: ["Ponta de Matos", "Jardim Manguinhos", "J. Manguinhos", "Vila São João", "Vila Sao Joao", "Centro", "Manguinhos", "Camalaú", "Camalau"],
   },
   { area: "Camboinha I, II e III", fee: 8, neighborhoods: ["Camboinha", "Camboinha I", "Camboinha II", "Camboinha III"] },

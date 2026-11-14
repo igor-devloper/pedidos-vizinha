@@ -3660,15 +3660,17 @@ export function ManhiaAdminDashboard({
                         ? "Dia dos Namorados em destaque"
                         : settings.siteTheme === "SAO_JOAO"
                           ? "São João em destaque"
-                          : "Tema da Copa ativo"}
+                          : settings.siteTheme === "BLACK"
+                            ? "Black da Vizinha ativa"
+                            : "Tema da Copa ativo"}
                     </h3>
                     <p className="mt-2 text-sm leading-6 text-[#7a3149]">
                       Escolha entre a identidade padrão da Vizinha e os temas
-                      sazonais de Copa, Dia dos Namorados e São João.
+                      sazonais de Copa, Dia dos Namorados, São João e Black.
                     </p>
                   </div>
 
-                  <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                  <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
                     {[
                       {
                         value: "PADRAO" as const,
@@ -3705,6 +3707,15 @@ export function ManhiaAdminDashboard({
                         icon: FerrisWheel,
                         activeClass:
                           "border-[#ff8c00] bg-[#fff3a8] text-[#8b4513]",
+                      },
+                      {
+                        value: "BLACK" as const,
+                        title: "Black da Vizinha",
+                        description:
+                          "Rosa-claro e chocolate com borda xadrez, para a Black (salgados de lanche).",
+                        icon: ShoppingBag,
+                        activeClass:
+                          "border-[#4a2326] bg-[#ffd1e0] text-[#33191b]",
                       },
                     ].map((themeOption) => {
                       const Icon = themeOption.icon;
@@ -3759,6 +3770,12 @@ export function ManhiaAdminDashboard({
                       <strong className="text-[#cc0000]">No site:</strong>{" "}
                       bandeirinhas, textura xadrez e emojis 🎪 🌽 ⭐ 🎉 entram
                       no cardápio.
+                    </div>
+                  ) : settings.siteTheme === "BLACK" ? (
+                    <div className="rounded-[1rem] border border-[#4a2326] bg-white px-4 py-3 text-sm leading-6 text-[#4a2326]">
+                      <strong>No site:</strong> fundo rosa-claro, botões e
+                      preços em chocolate, borda xadrez no topo e no rodapé e
+                      títulos na fonte grossa da Black.
                     </div>
                   ) : null}
                 </div>
@@ -3857,7 +3874,9 @@ export function ManhiaAdminDashboard({
                         ? "Namorados"
                         : settings.siteTheme === "SAO_JOAO"
                           ? "São João"
-                          : "Copa",
+                          : settings.siteTheme === "BLACK"
+                            ? "Black"
+                            : "Copa",
                     icon:
                       settings.siteTheme === "PADRAO"
                         ? Star
@@ -3865,7 +3884,9 @@ export function ManhiaAdminDashboard({
                         ? Heart
                         : settings.siteTheme === "SAO_JOAO"
                           ? FerrisWheel
-                          : Trophy,
+                          : settings.siteTheme === "BLACK"
+                            ? ShoppingBag
+                            : Trophy,
                   },
                   {
                     label: "Produto destaque",

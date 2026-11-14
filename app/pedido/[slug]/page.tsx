@@ -20,6 +20,7 @@ const ACCENTS: Record<string, string> = {
   NAMORADOS: "#8a0f78",
   SAO_JOAO: "#8a0f78",
   COPA: "#8a0f78",
+  BLACK: "#4a2326",
 };
 
 export default async function PedidoPage({

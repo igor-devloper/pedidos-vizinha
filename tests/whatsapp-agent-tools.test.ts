@@ -233,7 +233,7 @@ test("'Centro' existe em várias cidades: pede a cidade e só aceita Cabedelo", 
 
   const cabedelo = await h.run("definir_entrega", { tipo: "entrega", rua: "Rua Z", numero: "1", bairro: "Centro", cidade: "Cabedelo" });
   assert.equal(cabedelo.ok, true);
-  assert.match(String(cabedelo.taxaDeEntrega), /^R\$\s5,00$/);
+  assert.equal(cabedelo.taxaDeEntrega, "Grátis");
   assert.equal(h.draft.deliveryNeighborhood, "Centro, Cabedelo");
 });
 

@@ -31,7 +31,7 @@ function formatFulfillment(order: CartOrderWithItems) {
     "Modalidade: ENTREGA",
     `Endereço: ${order.deliveryAddress || "Não informado"}`,
     order.deliveryReference ? `Referência: ${order.deliveryReference}` : null,
-    `Taxa de entrega: ${order.deliveryFeeAgreed ? formatCurrency(Number(order.deliveryFee)) : "A COMBINAR"}`,
+    `Taxa de entrega: ${order.deliveryFeeAgreed ? (Number(order.deliveryFee) > 0 ? formatCurrency(Number(order.deliveryFee)) : "GRÁTIS") : "A COMBINAR"}`,
   ].filter((line): line is string => Boolean(line));
 }
 
@@ -210,7 +210,7 @@ function buildCourierOrderMessage(order: CartOrderWithItems) {
       `📍 *Endereço:* ${order.deliveryAddress || "Não informado"}`,
       order.deliveryReference ? `🏠 *Referência:* ${order.deliveryReference}` : null,
       order.deliveryMapsUrl ? `🗺️ *Google Maps:* ${order.deliveryMapsUrl}` : null,
-      `💵 *Taxa:* ${order.deliveryFeeAgreed ? formatCurrency(Number(order.deliveryFee)) : "a combinar"}`,
+      `💵 *Taxa:* ${order.deliveryFeeAgreed ? (Number(order.deliveryFee) > 0 ? formatCurrency(Number(order.deliveryFee)) : "grátis") : "a combinar"}`,
     ],
     ["📦 *Resumo:*", ...formatWhatsAppList(formatCartOrderItems(order)).map((item) => `  ${item}`)],
     "Avisaremos novamente quando o pedido estiver pronto para buscar.",
@@ -667,7 +667,7 @@ export async function editCartOrder({
 
   if (order.customerPhone) {
     const deliveryLabel = isDelivery
-      ? `Entrega: ${delivery.agreed ? formatCurrency(delivery.fee) : "taxa a combinar"}`
+      ? `Entrega: ${delivery.agreed ? (delivery.fee > 0 ? formatCurrency(delivery.fee) : "grátis") : "taxa a combinar"}`
       : "Modalidade: RETIRADA";
     const changedItems = formatCartOrderItems(order).join("\n");
     await sendWhatsappText(

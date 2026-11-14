@@ -407,7 +407,7 @@ export default async function HomePage() {
                   {DELIVERY_FEES.map((area) => (
                     <li key={area.label} className="flex items-start justify-between gap-4 py-3">
                       <span className="text-ink">{area.label}</span>
-                      <span className="shrink-0 font-extrabold text-brand">{formatCurrency(area.fee)}</span>
+                      <span className="shrink-0 font-extrabold text-brand">{area.fee > 0 ? formatCurrency(area.fee) : "Grátis"}</span>
                     </li>
                   ))}
                 </ul>

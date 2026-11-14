@@ -8,7 +8,9 @@ export const DELIVERY_AREA_DESCRIPTION = "do Centro de Cabedelo até Camboinha";
 export const OUT_OF_AREA_MESSAGE = `Entregamos apenas ${DELIVERY_AREA_DESCRIPTION}. Para outros bairros, escolha retirada.`;
 
 export const DELIVERY_FEES = [
-  { label: "Ponta de Matos a Jardim Manguinhos", neighborhoods: ["Ponta de Matos", "Jardim Manguinhos", "J. Manguinhos", "Vila São João", "Vila Sao Joao", "Centro", "Manguinhos", "Camalaú", "Camalau"], fee: 5 },
+  // Taxa 0 = entrega grátis (Black da Vizinha). Para voltar a cobrar, troque o 0 pelo valor (e o mesmo em
+  // services/whatsapp-bot/src/agent/delivery-area.ts; o teste tests/delivery-area.test.ts confere os dois).
+  { label: "Do Centro de Cabedelo até Camalaú", neighborhoods: ["Ponta de Matos", "Jardim Manguinhos", "J. Manguinhos", "Vila São João", "Vila Sao Joao", "Centro", "Manguinhos", "Camalaú", "Camalau"], fee: 0 },
   { label: "Camboinha I, II e III", neighborhoods: ["Camboinha", "Camboinha I", "Camboinha II", "Camboinha III"], fee: 8 },
 ] as const;
 

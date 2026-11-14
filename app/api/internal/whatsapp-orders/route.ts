@@ -52,7 +52,7 @@ export async function POST(request: Request) {
         `*Resumo do pedido de ${quote.name}*`,
         ...quote.normalizedItems.map(({ product, quantities, subtotal }) => `${quantities.usesMinimumQuantity ? quantities.requestedUnits + " unidades" : quantities.quantity + " ×"} de ${product.nome}: ${money(subtotal)}${quantities.selectedItems.length ? "\n" + quantities.selectedItems.map((item) => `  ${item.quantidade} ${item.tipo}`).join("\n") : ""}`),
         `${input.fulfillmentType === "DELIVERY" ? "Entrega" : "Retirada"}: ${scheduledAt.toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" })}`,
-        ...(input.fulfillmentType === "DELIVERY" ? [`Endereço: ${draft.deliveryStreet}, ${draft.deliveryNumber}, ${draft.deliveryNeighborhood}. Referência: ${draft.deliveryReference || "Sem referência"}`, `Entrega: ${quote.delivery.agreed ? money(quote.delivery.fee) : "taxa a combinar"}`] : []),
+        ...(input.fulfillmentType === "DELIVERY" ? [`Endereço: ${draft.deliveryStreet}, ${draft.deliveryNumber}, ${draft.deliveryNeighborhood}. Referência: ${draft.deliveryReference || "Sem referência"}`, `Entrega: ${quote.delivery.agreed ? (quote.delivery.fee > 0 ? money(quote.delivery.fee) : "grátis") : "taxa a combinar"}`] : []),
         `Contato: ${quote.phone}${draft.customerEmail ? " • " + quote.email : ""}`,
         `Total dos produtos e entrega: ${money(quote.total)}`,
         `${quote.payment.methodLabel} • ${input.paymentPercentage}% agora`,

@@ -1170,7 +1170,7 @@ export function FloatingCart({
                   <h3 className="text-xl font-extrabold text-[var(--cart-dark)]">Valores</h3>
                   <div className="mt-4 space-y-2 text-lg text-[var(--cart-muted)]">
                     <div className="flex justify-between gap-4"><span>Produtos</span><span>{formatCurrency(cart.totalAmount)}</span></div>
-                    <div className="flex justify-between gap-4"><span>Entrega</span><span>{fulfillmentType === "DELIVERY" ? (deliveryFee.agreed ? formatCurrency(deliveryFee.fee) : "A combinar") : "Grátis"}</span></div>
+                    <div className="flex justify-between gap-4"><span>Entrega</span><span>{fulfillmentType === "DELIVERY" ? (deliveryFee.agreed ? (deliveryFee.fee > 0 ? formatCurrency(deliveryFee.fee) : "Grátis") : "A combinar") : "Grátis"}</span></div>
                     <div className="flex justify-between gap-4 border-t border-[var(--cart-border)] pt-2 font-bold text-[var(--cart-dark)]"><span>Total do pedido</span><span>{formatCurrency(orderTotal)}</span></div>
                     <div className="flex justify-between gap-4"><span>Pagando agora ({paymentPercentage}%)</span><span>{formatCurrency(paymentPreview.baseAmount)}</span></div>
                     {paymentPreview.feeAmount > 0 ? <div className="flex justify-between gap-4"><span>Taxa da forma de pagamento</span><span>{formatCurrency(paymentPreview.feeAmount)}</span></div> : null}
@@ -1432,7 +1432,7 @@ export function FloatingCart({
                       <Input ref={addressInputRef} id="cart-delivery-address" autoComplete="off" defaultValue={deliveryAddress} onInput={() => { if (deliveryPlace.placeId) { setDeliveryPlace({ placeId: "", neighborhood: "", city: "", latitude: 0, longitude: 0 }); setDeliveryAddress(""); } }} aria-describedby="dica-endereco" className="h-14 text-lg" />
                       <p id="dica-endereco" className="text-base text-[var(--cart-muted)]">Digite a rua e o número e toque em uma das sugestões que aparecem.</p>
                       {deliveryPlace.placeId && deliveryFee.covered ? (
-                        <p className="text-base font-bold text-[#07391f]">Bairro {deliveryPlace.neighborhood}: entrega {formatCurrency(deliveryFee.fee)}.</p>
+                        <p className="text-base font-bold text-[#07391f]">Bairro {deliveryPlace.neighborhood}: {deliveryFee.fee > 0 ? `entrega ${formatCurrency(deliveryFee.fee)}` : "entrega grátis"}.</p>
                       ) : deliveryOutOfArea ? (
                         <div role="alert" className="space-y-2 rounded-2xl border-2 border-[#b91c1c] bg-[#fdeaea] p-3">
                           <p className="text-base font-bold text-[#7f1111]">

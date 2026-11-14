@@ -48,6 +48,7 @@ export type ToolDeps = {
 };
 
 const money = (value: number) => value.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+const feeText = (value: number) => (value > 0 ? money(value) : "Grátis");
 const norm = (value: string) => stripAccents(value).toLowerCase().trim();
 const normalizeCity = norm;
 const text = (value: unknown) => (typeof value === "string" ? value.trim() : "");
@@ -312,7 +313,7 @@ async function viewMenu(deps: ToolDeps): Promise<ToolResult> {
   try {
     const info = await deps.api.storeInfo();
     deliveryArea = info.deliveryArea;
-    delivery = deliveryFeesFrom(info).map((area) => ({ area: area.area, taxa: money(area.fee) }));
+    delivery = deliveryFeesFrom(info).map((area) => ({ area: area.area, taxa: feeText(area.fee) }));
   } catch {
     // taxas são complementares; o cardápio continua válido sem elas
   }
@@ -419,7 +420,7 @@ async function setFulfillment(args: Record<string, unknown>, deps: ToolDeps): Pr
               "Explique com gentileza que a entrega é só do Centro de Cabedelo até Camboinha e ofereça RETIRADA. Se o cliente aceitar, chame definir_entrega com tipo=retirada. Nunca combine entrega fora da área nem taxa especial.",
           };
     }
-    taxa = money(check.fee);
+    taxa = feeText(check.fee);
   }
 
   const patch: Record<string, unknown> = { fulfillmentType: "DELIVERY", stage: "COLLECTING", summarySentAt: null };

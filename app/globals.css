@@ -22,17 +22,17 @@
 @theme inline {
   /* Identidade da Vizinha: magenta do logo + menta de apoio. Todos os pares de texto/fundo usados
      passam de 7:1 (ver docs/identidade-visual.md). */
-  --color-brand: #8a0f78;
-  --color-brand-dark: #6b0f5c;
-  --color-brand-end: #9e1089;
-  --color-brand-vivid: #e000cf;
-  --color-brand-soft: #fdebfa;
-  --color-brand-line: #b24aa3;
+  --color-brand: var(--vz-brand);
+  --color-brand-dark: var(--vz-brand-dark);
+  --color-brand-end: var(--vz-brand-end);
+  --color-brand-vivid: var(--vz-brand-vivid);
+  --color-brand-soft: var(--vz-brand-soft);
+  --color-brand-line: var(--vz-brand-line);
   --color-mint: #e3f8f5;
   --color-mint-dark: #08534d;
-  --color-cream: #fff7fc;
-  --color-ink: #2b0a26;
-  --color-ink-muted: #5a3a54;
+  --color-cream: var(--vz-cream);
+  --color-ink: var(--vz-ink);
+  --color-ink-muted: var(--vz-ink-muted);
   --color-open: #095a30;
   --color-open-soft: #e5f6ec;
   --color-closed: #8f1111;
@@ -80,6 +80,23 @@
 }
 
 :root {
+  /* Paleta da marca (padrão). Os temas trocam só estas variáveis; ver [data-theme="BLACK"] no fim do arquivo. */
+  --vz-brand: #8a0f78;
+  --vz-brand-dark: #6b0f5c;
+  --vz-brand-end: #9e1089;
+  --vz-brand-vivid: #e000cf;
+  --vz-brand-soft: #fdebfa;
+  --vz-brand-line: #b24aa3;
+  --vz-cream: #fff7fc;
+  --vz-ink: #2b0a26;
+  --vz-ink-muted: #5a3a54;
+  --vz-page-top: #ffe6f9;
+  --vz-hero-1: #ffe9fb;
+  --vz-hero-2: #ffc4f6;
+  --vz-card-end: #fff0fc;
+  --vz-section-end: #ffe6f9;
+  --vz-gradient-mid: #8a0f78;
+  --vz-display-font: var(--font-montserrat);
   --radius: 0.625rem;
   --background: #fff7fc;
   --foreground: #2b0a26;
@@ -293,4 +310,86 @@
   position: absolute;
   border-radius: 9999px;
   pointer-events: none;
+}
+
+/* ============================================================
+   Tema BLACK DA VIZINHA (salgados de lanche): rosa-claro + marrom-chocolate, borda xadrez e título grosso,
+   como nas artes do Canva. Só troca variáveis e alguns degradês; o resto do site segue igual.
+   Textos escuros sobre rosa-claro e branco sobre chocolate passam de 7:1.
+   ============================================================ */
+:root[data-theme="BLACK"] {
+  --vz-brand: #4a2326;
+  --vz-brand-dark: #33191b;
+  --vz-brand-end: #5c2e32;
+  --vz-brand-vivid: #f08cab;
+  --vz-brand-soft: #ffe1ea;
+  --vz-brand-line: #b07a84;
+  --vz-cream: #fff2f6;
+  --vz-ink: #2e1517;
+  --vz-ink-muted: #6a4247;
+  --vz-page-top: #ffd1e0;
+  --vz-hero-1: #ffe9f0;
+  --vz-hero-2: #ffc2d6;
+  --vz-card-end: #ffeaf1;
+  --vz-section-end: #ffd9e5;
+  --vz-display-font: var(--font-black-display), var(--font-montserrat);
+  --background: #fff2f6;
+  --foreground: #2e1517;
+  --primary: #4a2326;
+  --ring: #4a2326;
+  --border: #ecc3d0;
+  --input: #b07a84;
+  --muted-foreground: #6a4247;
+}
+
+:root[data-theme="BLACK"] .vz-page-bg {
+  background-color: #fff2f6;
+  background-image: linear-gradient(180deg, var(--vz-page-top) 0, #fff2f6 720px);
+}
+:root[data-theme="BLACK"] .vz-gradient {
+  background-image: linear-gradient(135deg, #33191b 0%, #4a2326 55%, #5c2e32 100%);
+}
+@media (min-width: 900px) {
+  :root[data-theme="BLACK"] .vz-gradient {
+    background-image:
+      radial-gradient(26% 110% at 100% 0%, rgba(255, 170, 200, 0.5) 0%, rgba(255, 170, 200, 0) 100%),
+      linear-gradient(135deg, #33191b 0%, #4a2326 55%, #5c2e32 100%);
+  }
+}
+:root[data-theme="BLACK"] .vz-hero-bg {
+  background-image: linear-gradient(180deg, #fff2f6 0%, #ffd9e5 55%, #ffc2d6 100%);
+}
+@media (min-width: 1024px) {
+  :root[data-theme="BLACK"] .vz-hero-bg {
+    background-image:
+      radial-gradient(42% 85% at 90% 30%, rgba(255, 150, 185, 0.55) 0%, rgba(255, 150, 185, 0) 100%),
+      linear-gradient(100deg, #fff2f6 0%, #ffe4ec 52%, #ffc2d6 100%);
+  }
+}
+:root[data-theme="BLACK"] .vz-card {
+  background-image: linear-gradient(180deg, #ffffff 0%, #ffeaf1 100%);
+}
+:root[data-theme="BLACK"] .vz-section-soft {
+  background-image: linear-gradient(180deg, #fff2f6 0%, #ffd9e5 100%);
+}
+:root[data-theme="BLACK"] .vz-section-mint {
+  background-image: linear-gradient(135deg, #e3f8f5 0%, #ffe1ea 100%);
+}
+
+/* Títulos com a fonte grossa da arte (só tem peso 400, então sem negrito sintético). */
+:root[data-theme="BLACK"] .vz-site h1,
+:root[data-theme="BLACK"] .vz-site h2 {
+  font-family: var(--vz-display-font);
+  font-weight: 400;
+  letter-spacing: 0.01em;
+  text-transform: uppercase;
+}
+
+/* Faixa xadrez rosa e chocolate (borda das artes). Só enfeite. */
+.vz-checker {
+  height: 22px;
+  background-color: #ffd1e0;
+  background-image:
+    conic-gradient(#4a2326 25%, transparent 0 50%, #4a2326 0 75%, transparent 0);
+  background-size: 22px 22px;
 }
