@@ -8,6 +8,7 @@ import { AddToCartControls, FloatingCart } from "@/components/cart-ui";
 import { getFullStoreStatus } from "@/lib/business-hours";
 import { prisma } from "@/lib/db";
 import { formatCurrency } from "@/lib/pedidos";
+import { productImageUrl } from "@/lib/product-image";
 import { getProdutoComboItens, shortProductDescription } from "@/lib/produtos";
 import { normalizeSaboresList } from "@/lib/sabores";
 import { buildStoreNotice } from "@/lib/store-notice";
@@ -32,6 +33,7 @@ export default async function PedidoPage({
 
   const produto = await prisma.produto.findUnique({
     where: { slug },
+    omit: { imagemBase64: true },
     include: { productType: true },
   });
 
@@ -89,7 +91,7 @@ export default async function PedidoPage({
 
         <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
           <div className="relative aspect-[4/3] min-w-0 overflow-hidden rounded-2xl border border-slate-300 bg-slate-100">
-            <Image src={produto.imagemBase64} alt={`Foto de ${produto.nome}`} fill unoptimized className="object-cover" />
+            <Image src={productImageUrl(produto)} alt={`Foto de ${produto.nome}`} fill unoptimized className="object-cover" />
           </div>
 
           <div className="min-w-0 space-y-6">

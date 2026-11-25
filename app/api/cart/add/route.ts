@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 import {
+  cartInclude,
   buildInitialSelectedItems,
   getCartProductUnitPrice,
   getCurrentCart,
@@ -94,12 +95,7 @@ export async function POST(req: Request) {
 
     const updated = await prisma.cart.findUniqueOrThrow({
       where: { id: cart.id },
-      include: {
-        items: {
-          orderBy: { createdAt: "asc" },
-          include: { product: { include: { productType: true } } },
-        },
-      },
+      include: cartInclude,
     });
 
     const response = NextResponse.json(serializeCart(updated, audience), { status: 201 });

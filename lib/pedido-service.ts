@@ -73,7 +73,7 @@ export async function getPedidoForView(idOrCode: string) {
     },
     include: {
       itens: true,
-      produto: true,
+      produto: { omit: { imagemBase64: true } },
     },
   });
 }
@@ -620,7 +620,7 @@ export async function updatePedidoStatus(id: string, status: PedidoStatus) {
     },
     include: {
       itens: true,
-      produto: true,
+      produto: { omit: { imagemBase64: true } },
     },
   } as never);
 
@@ -666,7 +666,7 @@ export async function updatePedidoStatus(id: string, status: PedidoStatus) {
         } as never,
         include: {
           itens: true,
-          produto: true,
+          produto: { omit: { imagemBase64: true } },
         },
       } as never);
     }

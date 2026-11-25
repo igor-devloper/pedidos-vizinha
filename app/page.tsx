@@ -10,6 +10,7 @@ import { prisma } from "@/lib/db";
 import { DELIVERY_FEES } from "@/lib/delivery";
 import { DEPOIMENTOS } from "@/lib/depoimentos";
 import { formatCurrency } from "@/lib/pedidos";
+import { productImageUrl } from "@/lib/product-image";
 import { normalizeSaboresList } from "@/lib/sabores";
 import { BUSINESS_INFO } from "@/lib/site-config";
 import { getPickupInfo, getWhatsAppOrderUrl, SHOW_WHATSAPP_ORDER } from "@/lib/site-features";
@@ -30,10 +31,12 @@ async function getProdutos() {
     const produtos = await prisma.produto.findMany({
       where: { ativo: true },
       orderBy: [{ emPromocao: "desc" }, { createdAt: "desc" }],
+      omit: { imagemBase64: true },
       include: { productType: true },
     });
     return produtos.map((produto) => ({
       ...produto,
+      imagemUrl: productImageUrl(produto),
       preco: Number(produto.preco),
       sabores: normalizeSaboresList(produto.saboresSugeridos),
     }));
@@ -79,7 +82,7 @@ function ProdutoCard({ produto }: { produto: Produto }) {
       <Cartao className="flex w-full flex-col">
         <div className="relative">
           <div className="relative aspect-[4/3] bg-brand-soft">
-            <Image src={produto.imagemBase64} alt={`Foto de ${produto.nome}`} fill unoptimized className="object-cover" />
+            <Image src={produto.imagemUrl} alt={`Foto de ${produto.nome}`} fill unoptimized className="object-cover" />
             {promo ? <Selo tone="brand" className="absolute left-4 top-4">Promoção</Selo> : null}
           </div>
           <span
@@ -176,7 +179,7 @@ export default async function HomePage() {
             <span aria-hidden="true" className="vz-dot bottom-24 right-2 z-10 h-4 w-4 bg-mint-dark" />
             <div className="relative aspect-[4/3] overflow-hidden rounded-[2.5rem] border-4 border-white bg-brand-soft shadow-xl">
               {destaque ? (
-                <Image src={destaque.imagemBase64} alt={`Salgados da Vizinha: ${destaque.nome}`} fill priority unoptimized className="object-cover" />
+                <Image src={destaque.imagemUrl} alt={`Salgados da Vizinha: ${destaque.nome}`} fill priority unoptimized className="object-cover" />
               ) : (
                 <div className="vz-gradient flex h-full items-center justify-center">
                   <Image src="/vizinha-logo.png" alt="Logo da Vizinha Salgateria" width={160} height={160} className="rounded-full" />

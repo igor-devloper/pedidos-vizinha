@@ -1,18 +1,13 @@
 import { NextResponse } from "next/server";
 
-import { getCurrentCart, normalizeCartAudience, serializeCart, setCartSessionCookie } from "@/lib/cart";
+import { cartInclude, getCurrentCart, normalizeCartAudience, serializeCart, setCartSessionCookie } from "@/lib/cart";
 import { prisma } from "@/lib/db";
 import { CartQuantityValidationError, validateCartItemQuantities } from "@/lib/cart-quantity";
 
 async function loadUpdatedCart(cartId: string) {
   return prisma.cart.findUniqueOrThrow({
     where: { id: cartId },
-    include: {
-      items: {
-        orderBy: { createdAt: "asc" },
-        include: { product: { include: { productType: true } } },
-      },
-    },
+    include: cartInclude,
   });
 }
 
@@ -27,7 +22,7 @@ export async function PATCH(
     const { cart, isNew, sessionId } = await getCurrentCart(audience);
     const existingItem = await prisma.cartItem.findFirst({
       where: { id, cartId: cart.id },
-      include: { product: { include: { productType: true } } },
+      include: { product: { omit: { imagemBase64: true }, include: { productType: true } } },
     });
     if (!existingItem) return NextResponse.json({ error: "Item não encontrado." }, { status: 404 });
     const quantities = validateCartItemQuantities({

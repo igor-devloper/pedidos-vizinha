@@ -7,6 +7,7 @@ import { AddToCartControls, FloatingCart } from "@/components/cart-ui";
 import { getFullStoreStatus } from "@/lib/business-hours";
 import { prisma } from "@/lib/db";
 import { formatCurrency } from "@/lib/pedidos";
+import { productImageUrl } from "@/lib/product-image";
 import { getProdutoComboItens, shortProductDescription } from "@/lib/produtos";
 import type { CartAudience } from "@/lib/cart";
 import { normalizeSaboresList } from "@/lib/sabores";
@@ -28,11 +29,13 @@ async function getProdutos(audience: CartAudience = "VIZINHA") {
     const produtos = await prisma.produto.findMany({
       where: { ativo: true, ...(audience === "CONFEITEIRA" ? { ativoConfeiteira: true } : {}) },
       orderBy: [{ emPromocao: "desc" }, { createdAt: "desc" }],
+      omit: { imagemBase64: true },
       include: { productType: true },
     });
 
     return produtos.map((produto) => ({
       ...produto,
+      imagemUrl: productImageUrl(produto),
       preco: audience === "CONFEITEIRA" ? Number(produto.precoConfeiteira) : Number(produto.preco),
       comboItens: getProdutoComboItens(produto as { comboItens?: unknown }),
       sabores: normalizeSaboresList(produto.saboresSugeridos),
@@ -120,7 +123,7 @@ function ProductCard({
       className="vz-card flex h-full flex-col overflow-hidden rounded-3xl border border-brand-soft shadow-md shadow-brand/10"
     >
       <div className="relative aspect-[4/3] bg-brand-soft">
-        <Image src={produto.imagemBase64} alt={`Foto de ${produto.nome}`} fill unoptimized className="object-cover" />
+        <Image src={produto.imagemUrl} alt={`Foto de ${produto.nome}`} fill unoptimized className="object-cover" />
       </div>
 
       <div className="flex flex-1 flex-col gap-5 p-5">

@@ -4,6 +4,7 @@ import { Prisma } from "@prisma/client";
 
 import { prisma } from "@/lib/db";
 import { calculateDiscountedSubtotal } from "@/lib/descontos";
+import { productImageUrl } from "@/lib/product-image";
 import { getProdutoComboItens } from "@/lib/produtos";
 import { normalizeSaboresList } from "@/lib/sabores";
 import {
@@ -18,18 +19,19 @@ export function normalizeCartAudience(value: unknown): CartAudience {
   return value === "CONFEITEIRA" ? "CONFEITEIRA" : "VIZINHA";
 }
 
-const cartInclude = {
+export const cartInclude = {
   items: {
     orderBy: { createdAt: "asc" as const },
     include: {
       product: {
+        omit: { imagemBase64: true },
         include: {
           productType: true,
         },
       },
     },
   },
-};
+} satisfies Prisma.CartInclude;
 
 export type CartWithItems = Prisma.CartGetPayload<{ include: typeof cartInclude }>;
 
@@ -158,7 +160,7 @@ export function serializeCart(cart: CartWithItems, audience: CartAudience = "VIZ
       minimumLeadHours: item.product.antecedenciaMinimaHoras,
       unitPrice,
       subtotal,
-      image: item.product.imagemBase64,
+      image: productImageUrl(item.product),
       totalUnidades: item.product.totalUnidades,
       maxTiposSalgado: item.product.maxTiposSalgado,
       permitePagamentoParcial: item.product.permitePagamentoParcial,

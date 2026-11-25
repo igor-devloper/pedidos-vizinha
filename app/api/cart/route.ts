@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 
-import { getCurrentCart, normalizeCartAudience, serializeCart, setCartSessionCookie } from "@/lib/cart";
+import { cartInclude, getCurrentCart, normalizeCartAudience, serializeCart, setCartSessionCookie } from "@/lib/cart";
 import { prisma } from "@/lib/db";
 
 export async function GET(req: Request) {
@@ -25,12 +25,7 @@ export async function DELETE(req: Request) {
 
   const updated = await prisma.cart.findUniqueOrThrow({
     where: { id: cart.id },
-    include: {
-      items: {
-        orderBy: { createdAt: "asc" },
-        include: { product: { include: { productType: true } } },
-      },
-    },
+    include: cartInclude,
   });
 
   const response = NextResponse.json(serializeCart(updated, audience));

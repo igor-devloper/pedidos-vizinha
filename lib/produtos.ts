@@ -69,7 +69,7 @@ export function normalizeComboItens(value: unknown): ComboItem[] {
     .filter((item): item is ComboItem => Boolean(item));
 }
 
-export function validateProdutoPayload(body: ProdutoPayloadInput) {
+export function validateProdutoPayload(body: ProdutoPayloadInput, options: { imagemOpcional?: boolean } = {}) {
   const nome = body.nome?.trim() || "";
   const descricao = body.descricao?.trim() || "";
   const preco = Number(body.preco);
@@ -110,7 +110,9 @@ export function validateProdutoPayload(body: ProdutoPayloadInput) {
     return { error: "Informe o percentual de desconto da promoção." };
   }
 
-  if (!imagemBase64.startsWith("data:image/")) {
+  const mantemImagemAtual = Boolean(options.imagemOpcional) && !imagemBase64;
+
+  if (!mantemImagemAtual && !imagemBase64.startsWith("data:image/")) {
     return { error: "Envie uma imagem válida para o produto." };
   }
 
@@ -134,7 +136,7 @@ export function validateProdutoPayload(body: ProdutoPayloadInput) {
         precoConfeiteira: precoConfeiteira === null ? null : Number(precoConfeiteira.toFixed(2)),
         quantidadeMinimaConfeiteira,
         ativoConfeiteira,
-        imagemBase64,
+        imagemBase64: imagemBase64 || undefined,
         categoria,
         productTypeId,
         totalUnidades,
@@ -170,7 +172,7 @@ export function validateProdutoPayload(body: ProdutoPayloadInput) {
       precoConfeiteira: precoConfeiteira === null ? null : Number(precoConfeiteira.toFixed(2)),
       quantidadeMinimaConfeiteira,
       ativoConfeiteira,
-      imagemBase64,
+      imagemBase64: imagemBase64 || undefined,
       categoria,
       productTypeId,
       totalUnidades,

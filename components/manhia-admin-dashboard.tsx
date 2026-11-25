@@ -71,7 +71,7 @@ export type ProdutoAdmin = {
   precoConfeiteira: string | number | null;
   quantidadeMinimaConfeiteira: number | null;
   ativoConfeiteira: boolean;
-  imagemBase64: string;
+  imagemUrl: string;
   categoria: ProductCategory;
   productTypeId: string | null;
   productTypeName: string | null;
@@ -1109,6 +1109,9 @@ export function ManhiaAdminDashboard({
     };
   }, []);
 
+  // Foto escolhida agora ou, na edicao, a que o produto ja tem.
+  const previewImage = form.imagemBase64 || produtos.find((produto) => produto.id === editingId)?.imagemUrl || "";
+
   const resetForm = () => {
     setForm(EMPTY_FORM);
     setEditingId(null);
@@ -1226,7 +1229,7 @@ export function ManhiaAdminDashboard({
             precoConfeiteira: form.precoConfeiteira === "" ? null : form.precoConfeiteira,
             quantidadeMinimaConfeiteira: form.quantidadeMinimaConfeiteira === "" ? null : form.quantidadeMinimaConfeiteira,
             ativoConfeiteira: form.ativoConfeiteira,
-            imagemBase64: form.imagemBase64,
+            imagemBase64: form.imagemBase64 || undefined,
             categoria: form.categoria,
             productTypeId: form.productTypeId || null,
             totalUnidades: form.totalUnidades,
@@ -1289,7 +1292,7 @@ export function ManhiaAdminDashboard({
       precoConfeiteira: produto.precoConfeiteira === null ? "" : Number(produto.precoConfeiteira).toFixed(2),
       quantidadeMinimaConfeiteira: produto.quantidadeMinimaConfeiteira === null ? "" : String(produto.quantidadeMinimaConfeiteira),
       ativoConfeiteira: produto.ativoConfeiteira,
-      imagemBase64: produto.imagemBase64,
+      imagemBase64: "",
       categoria: produto.categoria,
       productTypeId: produto.productTypeId || "",
       totalUnidades: String(produto.totalUnidades),
@@ -4213,7 +4216,7 @@ export function ManhiaAdminDashboard({
                         ) : (
                           <Upload className="h-4 w-4" />
                         )}
-                        {form.imagemBase64
+                        {previewImage
                           ? "Trocar imagem"
                           : "Selecionar imagem"}
                         <input
@@ -4308,10 +4311,10 @@ export function ManhiaAdminDashboard({
                     </div>
                   </div>
 
-                  {form.imagemBase64 && (
+                  {previewImage && (
                     <div className="relative aspect-[4/3] overflow-hidden rounded-3xl border border-[#e6c3e0] bg-[#fdf1fb]">
                       <Image
-                        src={form.imagemBase64}
+                        src={previewImage}
                         alt={form.nome || "Prévia do produto"}
                         fill
                         unoptimized
@@ -4384,7 +4387,7 @@ export function ManhiaAdminDashboard({
                     >
                       <div className="relative h-20 overflow-hidden rounded-xl border border-[#e6c3e0] bg-[#fdf1fb] md:h-16">
                         <Image
-                          src={produto.imagemBase64}
+                          src={produto.imagemUrl}
                           alt={produto.nome}
                           fill
                           unoptimized
