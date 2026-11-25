@@ -1,3 +1,4 @@
+import { conversationKey, conversationKeys, PAUSE_SQL, RESUME_SQL } from "./conversation-sql.js";
 import { db } from "./db.js";
 import { logger } from "./logger.js";
 import { ensureWaSchema } from "./wa-schema.js";
@@ -18,12 +19,7 @@ export type ConversationPause = {
   pausedBy: string | null;
 };
 
-/** O mesmo contato pode chegar como "5583...@s.whatsapp.net" ou só dígitos; normaliza a chave. */
-export function conversationKey(remoteJidOrNumber: string) {
-  return remoteJidOrNumber.includes("@")
-    ? remoteJidOrNumber
-    : `${remoteJidOrNumber.replace(/\D/g, "")}@s.whatsapp.net`;
-}
+export { conversationKey };
 
 export async function logMessage(
   instanceId: string,
@@ -93,15 +89,19 @@ export async function hasOutboundMessage(instanceId: string, remoteJid: string) 
   return rows.length > 0;
 }
 
-/** Devolve a pausa em vigor, ou null se o bot pode responder. */
-export async function getActivePause(instanceId: string, remoteJid: string): Promise<ConversationPause | null> {
+/**
+ * Devolve a pausa em vigor, ou null se o bot pode responder. O WhatsApp identifica o mesmo contato por
+ * telefone ou por "@lid": passe todos os identificadores conhecidos.
+ */
+export async function getActivePause(instanceId: string, ...remoteJids: Array<string | undefined>): Promise<ConversationPause | null> {
   if (!db) return null;
   await ensureWaSchema();
   const { rows } = await db.query<{ paused_until: string | null; pause_reason: string | null; paused_by: string | null }>(
     `SELECT "paused_until"::text AS paused_until, "pause_reason", "paused_by"
      FROM "wa_conversation"
-     WHERE "instance_id" = $1::text AND "remote_jid" = $2::text AND "paused_until" > now()`,
-    [instanceId, conversationKey(remoteJid)]
+     WHERE "instance_id" = $1::text AND "remote_jid" = ANY($2::text[]) AND "paused_until" > now()
+     ORDER BY "paused_until" DESC LIMIT 1`,
+    [instanceId, conversationKeys(remoteJids)]
   );
   const row = rows[0];
   return row ? { pausedUntil: row.paused_until, reason: row.pause_reason, pausedBy: row.paused_by } : null;
@@ -112,32 +112,46 @@ export async function pauseConversation(
   remoteJid: string,
   hours: number,
   reason: string,
-  pausedBy: "owner" | "agent" | "panel"
+  pausedBy: "owner" | "agent" | "panel",
+  alternateJid?: string
 ) {
   if (!db) return;
   await ensureWaSchema();
-  await db.query(
-    `INSERT INTO "wa_conversation" ("instance_id", "remote_jid", "paused_until", "pause_reason", "paused_by", "updated_at")
-     VALUES ($1::text, $2::text, now() + make_interval(hours => $3::double precision), $4::text, $5::text, now())
-     ON CONFLICT ("instance_id", "remote_jid") DO UPDATE SET
-       "paused_until" = EXCLUDED."paused_until",
-       "pause_reason" = EXCLUDED."pause_reason",
-       "paused_by" = EXCLUDED."paused_by",
-       "updated_at" = now()`,
-    [instanceId, conversationKey(remoteJid), hours, reason.slice(0, 500), pausedBy]
-  );
+  await db.query(PAUSE_SQL, [instanceId, conversationKeys([remoteJid, alternateJid]), hours, reason.slice(0, 500), pausedBy]);
   await logMessage(instanceId, remoteJid, "event", `Bot pausado por ${hours}h (${pausedBy}): ${reason}`);
 }
 
 export async function resumeConversation(instanceId: string, remoteJid: string) {
   if (!db) return;
   await ensureWaSchema();
-  await db.query(
-    `UPDATE "wa_conversation" SET "paused_until" = NULL, "updated_at" = now()
-     WHERE "instance_id" = $1::text AND "remote_jid" = $2::text`,
-    [instanceId, conversationKey(remoteJid)]
-  );
+  await db.query(RESUME_SQL, [instanceId, conversationKey(remoteJid)]);
   await logMessage(instanceId, remoteJid, "event", "Bot retomado");
+}
+
+/** A mensagem já está no histórico como enviada pelo bot? (vale mesmo depois de reiniciar) */
+export async function isLoggedMessage(instanceId: string, messageId: string) {
+  if (!db || !messageId) return false;
+  await ensureWaSchema();
+  const { rows } = await db.query(
+    `SELECT 1 FROM "wa_message_log"
+     WHERE "instance_id" = $1::text AND "kind" = 'out' AND "meta"->>'messageId' = $2::text
+       AND "created_at" > now() - interval '1 day' LIMIT 1`,
+    [instanceId, messageId]
+  );
+  return rows.length > 0;
+}
+
+/** Entre os identificadores do contato, aquele em que o cliente conversa (onde o histórico está). */
+export async function findConversationJid(instanceId: string, remoteJid: string, alternateJid?: string) {
+  if (!db || !alternateJid) return remoteJid;
+  await ensureWaSchema();
+  const { rows } = await db.query<{ remote_jid: string }>(
+    `SELECT "remote_jid" FROM "wa_message_log"
+     WHERE "instance_id" = $1::text AND "remote_jid" = ANY($2::text[]) AND "kind" = 'in'
+     ORDER BY "id" DESC LIMIT 1`,
+    [instanceId, conversationKeys([remoteJid, alternateJid])]
+  );
+  return rows[0]?.remote_jid ?? remoteJid;
 }
 
 /** Marca a mensagem como vista. Falso se já tinha sido processada (idempotência entre reinícios). */

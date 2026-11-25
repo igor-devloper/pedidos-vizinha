@@ -5,6 +5,7 @@ import { createCartMercadoPagoPixPayment, MercadoPagoApiError, getMercadoPagoErr
 import { createValidatedOrder, previewValidatedOrder, type NormalizedOrderInput } from "@/lib/order-creation-service";
 import { recordOrderEvent } from "@/lib/order-audit";
 import { hasValidInternalAuthorization } from "@/lib/internal-auth";
+import { getOrderCheckoutUrl } from "@/lib/order-urls";
 
 // Cliente que não informou e-mail: o Mercado Pago exige um endereço válido para o pagador,
 // então usamos um endereço interno derivado do telefone (o recibo vai pelo WhatsApp).
@@ -30,7 +31,7 @@ export async function POST(request: Request) {
         order,
         repeated: true,
         pixCopyPaste: order.pixQrCode,
-        checkoutUrl: order.paymentMethod === MetodoPagamento.PIX ? undefined : `${process.env.APP_URL?.replace(/\/$/, "") || "http://localhost:3000"}/checkout/order/${order.id}`,
+        checkoutUrl: order.paymentMethod === MetodoPagamento.PIX ? undefined : getOrderCheckoutUrl(order.id),
       });
     }
     const scheduledAt = new Date(String(draft.scheduledAt));
@@ -82,7 +83,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ order, pixCopyPaste: payment.qrCode, paymentStatus: payment.status });
     }
     await prisma.whatsappOrderDraft.update({ where: { id: draft.id }, data: { orderId: order.id, status: "AWAITING_PAYMENT", stage: "ORDER_CREATED", whatsappOfferDueAt: null } });
-    return NextResponse.json({ order, checkoutUrl: `${process.env.APP_URL?.replace(/\/$/, "") || "http://localhost:3000"}/checkout/order/${order.id}` });
+    return NextResponse.json({ order, checkoutUrl: getOrderCheckoutUrl(order.id) });
   } catch (error) {
     if (error instanceof MercadoPagoApiError) {
       console.error("WhatsApp Mercado Pago payment failed", { status: error.status });

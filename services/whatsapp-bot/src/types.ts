@@ -39,6 +39,8 @@ export type SendTextPayload = {
 export type InboundMessageJob = {
   instanceId: string;
   remoteJid: string;
+  /** O outro identificador do mesmo contato (telefone ou "@lid"), quando o WhatsApp informa. */
+  remoteJidAlt?: string;
   phoneNumber?: string;
   pushName?: string;
   text: string;

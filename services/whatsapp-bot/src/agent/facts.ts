@@ -1,0 +1,95 @@
+// Fatos que o atendente precisa ter na ponta da língua (cardápio, bairros, retirada) e as travas
+// contra os erros vistos em conversas reais: endereço inventado, "não entregamos" em bairro atendido
+// e marcações internas copiadas do histórico para a resposta.
+
+import { describeRule, finalUnitPrice, lotSize, usesUnits, type AgentProduct } from "./cart.js";
+import { checkDeliveryArea, type DeliveryAreaFee } from "./delivery-area.js";
+import { stripAccents } from "./name-matching.js";
+
+const money = (value: number) => value.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+const feeText = (value: number) => (value > 0 ? money(value) : "grátis");
+const normalize = (value: string) => stripAccents(value).toLowerCase().replace(/\s+/g, " ").trim();
+
+function productFact(product: AgentProduct) {
+  const price = money(finalUnitPrice(product));
+  const parts = usesUnits(product)
+    ? [
+        `${price} a cada ${product.totalUnidades} unidades`,
+        `mínimo ${lotSize(product)}; acima disso vale QUALQUER quantidade (preço proporcional)`,
+      ]
+    : [`${price} o pacote com ${product.totalUnidades} unidades`];
+  const rule = describeRule(product);
+  if (rule) parts.push(rule);
+  if (product.precisaSelecaoDeTipos && String(product.categoria) !== "COMBO" && product.saboresSugeridos.length) {
+    parts.push(`sabores: ${product.saboresSugeridos.join(", ")}`);
+  }
+  parts.push(product.permitePagamentoParcial ? "aceita pagar 50% ou 100%" : "só pagamento de 100%");
+  return `- ${product.nome}: ${parts.join(" | ")}`;
+}
+
+export function buildFacts(options: {
+  products: AgentProduct[];
+  deliveryFees: DeliveryAreaFee[];
+  pickupAddress: string;
+  pickupReference?: string;
+}) {
+  // A lista tem grafias sem acento só para o casamento; na conversa basta uma de cada.
+  const delivery = options.deliveryFees.map((area) => {
+    const names = area.neighborhoods.filter(
+      (name, index, all) => all.findIndex((other) => normalize(other) === normalize(name)) === index,
+    );
+    return `- ${feeText(area.fee)}: ${names.join(", ")}`;
+  });
+
+  return [
+    "CARDÁPIO (preços e regras atuais)",
+    ...options.products.map(productFact),
+    "",
+    "ENTREGA (somente em Cabedelo, nestes bairros)",
+    ...delivery,
+    "- Qualquer outro bairro ou cidade: só retirada.",
+    "",
+    "RETIRADA (único endereço; copie exatamente)",
+    `- ${[options.pickupAddress, options.pickupReference].filter(Boolean).join(" — ")}`,
+  ].join("\n");
+}
+
+// "Rua/Avenida/Travessa Nome Próprio". "me diga a rua e o número" não casa (nome precisa de maiúscula).
+const STREET = /(?<![\p{L}])(?:[Rr]ua|RUA|R\.|[Aa]venida|AVENIDA|Av\.|[Tt]ravessa)\s+(\p{Lu}[\p{L}'’]*\.?(?:\s+(?:(?:de|da|do|dos|das)\s+)?\p{Lu}[\p{L}'’]*\.?)*)/gu;
+
+/** Ruas citadas na resposta que não aparecem no endereço da loja nem em nada que o cliente ou a Vizinha disseram. */
+export function findUnknownStreets(reply: string, knownTexts: string[]) {
+  const corpus = normalize(knownTexts.join(" \n "));
+  const unknown: string[] = [];
+  for (const match of reply.matchAll(STREET)) {
+    const words = normalize(match[1]).replace(/\./g, "").split(" ");
+    if (!corpus.includes(words.slice(0, 2).join(" "))) unknown.push(match[0].trim());
+  }
+  return unknown;
+}
+
+/** Bairro atendido citado pelo cliente nesta mensagem, ou null. */
+export function mentionedDeliveryArea(message: string, fees: DeliveryAreaFee[]) {
+  const check = checkDeliveryArea(fees, message);
+  if (!check.covered) return null;
+  const target = normalize(message);
+  const name = fees
+    .flatMap((area) => area.neighborhoods)
+    .filter((neighborhood) => target.includes(normalize(neighborhood)))
+    .sort((a, b) => b.length - a.length)[0];
+  return name ? { name, fee: check.fee, feeText: feeText(check.fee) } : null;
+}
+
+const DENIES_DELIVERY = /n[aã]o (fazemos (a )?entregas?|entregamos|atendemos (essa|esse|nessa|nesse|a[ií]|l[aá]|para|em|no|na))|fora da (nossa )?[aá]rea/i;
+
+export const deniesDelivery = (reply: string) => DENIES_DELIVERY.test(reply);
+
+/** Tira da resposta as marcações internas que o modelo às vezes copia do histórico. */
+export function sanitizeReply(reply: string) {
+  return reply
+    .replace(/\[(?:Vizinha|Sistema|Aviso do sistema)\][^\n]*/gi, "")
+    .replace(/\[mensagem sem texto\]/gi, "")
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}

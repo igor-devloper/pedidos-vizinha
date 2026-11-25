@@ -86,8 +86,15 @@ export async function runAgentLoop(options: {
 export function historyToContents(messages: Array<{ kind: "in" | "out"; content: string }>): AgentContent[] {
   const contents: AgentContent[] = [];
   for (const message of messages) {
-    const role = message.kind === "in" ? "user" : "model";
-    const text = message.content.trim();
+    let role: AgentContent["role"] = message.kind === "in" ? "user" : "model";
+    let text = message.content.trim();
+    // Fala da Vizinha entra como contexto: se entrasse como fala do atendente, o modelo a imitaria.
+    if (role === "model" && text.startsWith("[Vizinha]")) {
+      const said = text.slice("[Vizinha]".length).replace("[mensagem sem texto]", "").trim();
+      if (!said) continue;
+      role = "user";
+      text = `[Sistema] A Vizinha (dona), pelo celular, disse ao cliente: "${said}"`;
+    }
     if (!text) continue;
     const last = contents.at(-1);
     if (last && last.role === role) {

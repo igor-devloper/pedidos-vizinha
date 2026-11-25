@@ -37,7 +37,7 @@ export function buildDeliveryMessage(cardapioUrl: string) {
     "🛵 *Sim, fazemos entregas!*",
     [
       "📍 *Taxas por região:*",
-      "• Ponta de Matos, Vila São João, Centro de Cabedelo e Jardim Manguinhos — *R$ 5,00*",
+      "• Centro de Cabedelo, Camalaú, Ponta de Matos, Vila São João e Jardim Manguinhos — *R$ 5,00*",
       "• Camboinha I, II e III — *R$ 8,00*",
     ],
     "Entregamos *apenas do Centro de Cabedelo até Camboinha*. Para outros bairros, só retirada.",

@@ -1,5 +1,6 @@
 import { config } from "../config.js";
 import {
+  getActivePause,
   getRecentMessages,
   hasOutboundMessage,
   logMessage,
@@ -24,18 +25,19 @@ import type { AgentProduct } from "./cart.js";
 import { createGeminiModel } from "./gemini-model.js";
 import { buildSystemPrompt } from "./prompt.js";
 import { createSiteApi, type StoreInfo } from "./site-api.js";
-import { deliveryFeesFrom } from "./delivery-area.js";
+import { deliveryFeesFrom, LOCAL_DELIVERY_FEES } from "./delivery-area.js";
+import { buildFacts, deniesDelivery, findUnknownStreets, mentionedDeliveryArea, sanitizeReply } from "./facts.js";
 import { extractPayment } from "./payment-parse.js";
 import { isRepeatingItself } from "./repetition.js";
 import { describeDraft, missingFields, type DraftState } from "./state.js";
 import { buildMenuMessage, executeTool, isClearConfirmation, type ToolDeps } from "./tools.js";
 
-const FALLBACK_REPLY =
-  "Desculpe, tive um probleminha aqui. Pode me mandar sua mensagem de novo, por favor? Se preferir, a Vizinha também pode te atender.";
+const FALLBACK_REPLY = "Só um instante, a Vizinha já te responde por aqui. 🙏";
+const PROOF_REPLY = "Recebi seu comprovante! 🙏 A Vizinha vai conferir e já te responde.";
 const CONFUSED_REPLY = "Desculpe, não entendi direito. Pode me explicar de outro jeito?";
 const OWNER_FAILURE_ALERT_COOLDOWN_MS = 30 * 60_000;
 
-let lastOwnerFailureAlertAt = 0;
+const lastOwnerFailureAlertAt = new Map<string, number>();
 const site = createSiteApi();
 
 export function ownerJid() {
@@ -94,7 +96,7 @@ async function buildPaymentReply(
 
 /** Pausa o bot na conversa e avisa a Vizinha. Usado pela ferramenta chamar_humano. */
 export async function handOffToHuman(job: InboundMessageJob, lead: BotLead | null, draft: DraftState, reason: string) {
-  await pauseConversation(job.instanceId, job.remoteJid, config.handoffPauseHours, reason, "agent");
+  await pauseConversation(job.instanceId, job.remoteJid, config.handoffPauseHours, reason, "agent", job.remoteJidAlt);
   await patchDraft(draft.id, { status: "HANDOFF", stage: "HANDOFF", whatsappOfferDueAt: null });
   if (lead) {
     await updateLead(lead.id, { stage: "human_handoff", status: "handoff", lastInboundText: job.text });
@@ -125,6 +127,12 @@ export async function handleAgentTurn(
 
   const send = async (text: string) => {
     if (!text.trim()) return;
+    // A Vizinha pode ter assumido enquanto o modelo pensava: aí o bot não fala por cima.
+    const pause = await getActivePause(job.instanceId, job.remoteJid, job.remoteJidAlt);
+    if (pause && pause.pausedBy !== "agent") {
+      logger.info({ instanceId: job.instanceId, remoteJid: job.remoteJid }, "Owner took over during the turn; reply dropped");
+      return;
+    }
     await instanceManager.sendText(job.instanceId, job.remoteJid, text);
     sentCount += 1;
   };
@@ -181,6 +189,13 @@ export async function handleAgentTurn(
   if (history.at(-1)?.role !== "user") {
     // O pipeline registra a mensagem antes do turno; este é só um reforço de segurança.
     history.push({ role: "user", parts: [{ text: job.text }] } satisfies AgentContent);
+  }
+
+  // Comprovante enviado sem pedido criado pelo bot (pagamento combinado direto): quem confere é a Vizinha.
+  if (!draft.orderId && job.text.includes("(parece comprovante de pagamento)")) {
+    await handOffToHuman(job, lead, draft, "O cliente enviou um comprovante de pagamento.");
+    await send(PROOF_REPLY);
+    return;
   }
 
   // O cliente confirmou o resumo: o código cria o pedido e envia o link/Pix. Não depende de o modelo chamar a ferramenta
@@ -249,6 +264,23 @@ export async function handleAgentTurn(
     });
   }
 
+  const deliveryFees = storeInfo ? deliveryFeesFrom(storeInfo) : LOCAL_DELIVERY_FEES;
+  const mentioned = mentionedDeliveryArea(job.text, deliveryFees);
+  if (mentioned) {
+    history.at(-1)?.parts.push({
+      text: `[Sistema] ${mentioned.name} ESTÁ na área de entrega (taxa ${mentioned.feeText}). Não diga que não entregamos lá.`,
+    });
+  }
+  // Tudo que torna uma rua "conhecida": a loja, o pedido e o que o cliente ou a Vizinha escreveram.
+  const knownAddressTexts = [
+    config.pickupAddress,
+    config.pickupReference ?? "",
+    job.text,
+    ...history.filter((content) => content.role === "user").flatMap((content) =>
+      content.parts.map((part) => (typeof part.text === "string" ? part.text : ""))),
+  ];
+  const rejection: { kind: "address" | "delivery" | "other" } = { kind: "other" };
+
   const model = createGeminiModel(
     buildSystemPrompt({
       businessName: config.businessName,
@@ -258,13 +290,19 @@ export async function handleAgentTurn(
       storeLine,
       draftSnapshot: describeDraft(draft, products),
       draftExpired: Boolean(options.draftExpired),
+      facts: buildFacts({
+        products,
+        deliveryFees,
+        pickupAddress: config.pickupAddress,
+        pickupReference: config.pickupReference,
+      }),
     }),
   );
 
   // Valores em reais que o modelo pode citar: cardápio, taxas de entrega, retratos do pedido e
   // resultados das ferramentas. Qualquer outro valor é invenção e a resposta é barrada.
   const allowedMoney = catalogMoney(products);
-  for (const area of storeInfo ? deliveryFeesFrom(storeInfo) : []) allowedMoney.add(Number(area.fee.toFixed(2)));
+  for (const area of deliveryFees) allowedMoney.add(Number(area.fee.toFixed(2)));
 
   try {
     const result = await runAgentLoop({
@@ -277,6 +315,18 @@ export async function handleAgentTurn(
         return result;
       },
       verifyReply: (reply, toolCalls) => {
+        rejection.kind = "other";
+        const draftTexts = [draft.deliveryStreet ?? "", draft.deliveryNeighborhood ?? "", draft.deliveryReference ?? ""];
+        const streets = findUnknownStreets(reply, [...knownAddressTexts, ...draftTexts]);
+        if (streets.length) {
+          rejection.kind = "address";
+          logger.warn({ instanceId: job.instanceId, streets }, "Agent reply quoted an unknown street; asking for a rewrite");
+          return `[Aviso do sistema] Você citou um endereço que não existe nos dados (${streets.join("; ")}). O único endereço de retirada é: ${config.pickupAddress}. Reescreva sem inventar.`;
+        }
+        if (mentioned && deniesDelivery(reply)) {
+          rejection.kind = "delivery";
+          return `[Aviso do sistema] Nós ENTREGAMOS em ${mentioned.name} (taxa ${mentioned.feeText}). Reescreva a resposta.`;
+        }
         const claimsOrderDone = /(pedido (j[aá] )?(foi |est[aá] )?(finalizado|criado|confirmado|registrado)|instru[cç][oõ]es (de|para o) pagamento (j[aá] )?foram enviadas|link de pagamento (j[aá] )?(foi enviado|est[aá] acima))/i.test(reply);
         const orderCreated = Boolean(draft.orderId) || toolCalls.some((call) => call.name === "finalizar_pedido" && call.result.ok !== false);
         if (claimsOrderDone && !orderCreated) {
@@ -309,6 +359,18 @@ export async function handleAgentTurn(
       return;
     }
 
+    // Insistiu no erro de endereço ou de entrega: o código responde com o dado certo.
+    if (result.blocked && rejection.kind === "address") {
+      afterReply.length = 0;
+      await send(`Nosso endereço de retirada é: *${[config.pickupAddress, config.pickupReference].filter(Boolean).join(" — ")}*.`);
+      return;
+    }
+    if (result.blocked && rejection.kind === "delivery" && mentioned) {
+      afterReply.length = 0;
+      await send(`Entregamos em ${mentioned.name} sim! A taxa é *${mentioned.feeText}*. Qual a rua e o número?`);
+      return;
+    }
+
     if (result.blocked) {
       await logMessage(job.instanceId, job.remoteJid, "event", "Resposta barrada: citava valores que não vieram do cardápio");
       afterReply.length = 0;
@@ -317,8 +379,9 @@ export async function handleAgentTurn(
       return;
     }
 
-    if (result.reply) {
-      await send(result.reply);
+    const reply = sanitizeReply(result.reply);
+    if (reply) {
+      await send(reply);
     }
 
     // Primeiro contato: o cardápio sempre sai pelo código, mesmo que o modelo não peça.
@@ -327,7 +390,7 @@ export async function handleAgentTurn(
     }
     for (const message of afterReply) await send(message);
 
-    if (!result.reply && sentCount === 0) {
+    if (!reply && sentCount === 0) {
       await send(CONFUSED_REPLY);
     }
   } catch (error) {
@@ -335,9 +398,9 @@ export async function handleAgentTurn(
     await logMessage(job.instanceId, job.remoteJid, "event", `Falha do agente: ${error instanceof Error ? error.message : String(error)}`);
     if (sentCount === 0) await send(FALLBACK_REPLY);
 
-    // Avisa a Vizinha (no máximo a cada 30 min) para ela saber que o assistente está com problema.
-    if (Date.now() - lastOwnerFailureAlertAt > OWNER_FAILURE_ALERT_COOLDOWN_MS) {
-      lastOwnerFailureAlertAt = Date.now();
+    // Avisa a Vizinha (no máximo a cada 30 min por cliente): a resposta prometeu que ela vai atender.
+    if (Date.now() - (lastOwnerFailureAlertAt.get(job.remoteJid) ?? 0) > OWNER_FAILURE_ALERT_COOLDOWN_MS) {
+      lastOwnerFailureAlertAt.set(job.remoteJid, Date.now());
       await instanceManager
         .sendText(
           job.instanceId,

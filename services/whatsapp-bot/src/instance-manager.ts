@@ -6,6 +6,7 @@ import makeWASocket, {
   type ConnectionState,
   downloadMediaMessage,
   fetchLatestBaileysVersion,
+  generateMessageIDV2,
   makeCacheableSignalKeyStore,
   type WASocket,
 } from "@whiskeysockets/baileys";
@@ -14,13 +15,15 @@ import QRCode from "qrcode";
 
 import { type OpenedAuthState, openAuthState } from "./auth-state.js";
 import { config } from "./config.js";
-import { conversationKey, logMessage, pauseConversation } from "./conversation-repository.js";
+import { conversationKey, findConversationJid, isLoggedMessage, logMessage, pauseConversation } from "./conversation-repository.js";
 import { db } from "./db.js";
 import { InstanceLock, createLocalLockStore, createPgLockStore } from "./instance-lock.js";
 import { instanceStore } from "./instance-store.js";
 import { updateLeadByRemoteJid } from "./lead-repository.js";
 import { logger } from "./logger.js";
+import { enrichInboundMedia } from "./media-understanding.js";
 import { handleInboundMessage } from "./message-pipeline.js";
+import { describeOwnerMessage } from "./owner-message.js";
 import { qrStore } from "./qr-store.js";
 import { decideReconnect, shouldAutoStart } from "./reconnect-policy.js";
 import type { InstanceRecord } from "./types.js";
@@ -306,7 +309,7 @@ class InstanceManager {
         // Mensagem enviada por nós (celular da Vizinha ou o próprio bot): pode ser uma assunção humana.
         if (message.key.fromMe) {
           if (message.key.remoteJid && this.isDirectChat(message.key.remoteJid)) {
-            void this.handleOutgoingMessage(instanceId, message);
+            void this.handleOutgoingMessage(instanceId, socket, message);
           }
           continue;
         }
@@ -392,6 +395,7 @@ class InstanceManager {
         await handleInboundMessage({
           instanceId,
           remoteJid: message.key.remoteJid,
+          remoteJidAlt: message.key.remoteJidAlt || undefined,
           phoneNumber: message.key.remoteJidAlt?.replace(/\D/g, "") || undefined,
           pushName: message.pushName || undefined,
           text: text || `[${media?.kind || "mensagem"} recebida]`,
@@ -534,7 +538,10 @@ class InstanceManager {
     await this.waitForSocketReady(instanceId, socket);
     const attemptedJids = this.buildCandidateJids(number);
     const { jid, verifiedJid } = await this.resolveDeliveryTarget(socket, attemptedJids);
-    const result = await socket.sendMessage(jid, { text: formatWhatsAppText(text) });
+    // O id é registrado ANTES do envio: assim o eco "fromMe" nunca é confundido com a Vizinha respondendo.
+    const ownId = generateMessageIDV2(socket.user?.id);
+    this.rememberBotMessage(ownId);
+    const result = await socket.sendMessage(jid, { text: formatWhatsAppText(text) }, { messageId: ownId });
     const messageId = result?.key?.id;
 
     if (!messageId) {
@@ -547,7 +554,7 @@ class InstanceManager {
     });
     // Histórico da conversa (alimenta o agente e o painel). Mensagens para a Vizinha não entram.
     if (conversationKey(number).replace(/\D/g, "") !== config.ownerApprovalNumber.replace(/\D/g, "")) {
-      await logMessage(instanceId, conversationKey(number), "out", formatWhatsAppText(text));
+      await logMessage(instanceId, conversationKey(number), "out", formatWhatsAppText(text), { messageId });
     }
 
     return {
@@ -568,10 +575,13 @@ class InstanceManager {
       throw new Error("WhatsApp image send requires imageUrl.");
     }
 
-    const result = await socket.sendMessage(jid, {
-      image: { url: input.imageUrl },
-      caption: input.caption ? formatWhatsAppText(input.caption) : undefined,
-    });
+    const ownId = generateMessageIDV2(socket.user?.id);
+    this.rememberBotMessage(ownId);
+    const result = await socket.sendMessage(
+      jid,
+      { image: { url: input.imageUrl }, caption: input.caption ? formatWhatsAppText(input.caption) : undefined },
+      { messageId: ownId },
+    );
     const messageId = result?.key?.id;
 
     if (!messageId) {
@@ -604,12 +614,14 @@ class InstanceManager {
    * Mensagem "fromMe" que o bot não enviou = a Vizinha respondeu pelo celular.
    * O bot se cala naquela conversa pelo tempo configurado e guarda a fala dela no histórico.
    */
-  private async handleOutgoingMessage(instanceId: string, message: { key: { id?: string | null; remoteJid?: string | null }; message?: unknown; messageTimestamp?: unknown }) {
-    // O eco da nossa própria mensagem pode chegar antes de o envio terminar: espera um instante.
-    await new Promise((resolve) => setTimeout(resolve, 1_500));
-
+  private async handleOutgoingMessage(
+    instanceId: string,
+    socket: WASocket,
+    message: { key: { id?: string | null; remoteJid?: string | null; remoteJidAlt?: string | null }; message?: unknown; messageTimestamp?: unknown },
+  ) {
     const messageId = message.key.id || "";
     const remoteJid = message.key.remoteJid;
+    const remoteJidAlt = message.key.remoteJidAlt || undefined;
     if (!remoteJid || (messageId && this.botSentIds.has(messageId))) {
       return;
     }
@@ -619,21 +631,39 @@ class InstanceManager {
       return;
     }
 
-    if (remoteJid.replace(/\D/g, "") === config.ownerApprovalNumber.replace(/\D/g, "")) {
+    const owner = config.ownerApprovalNumber.replace(/\D/g, "");
+    if ([remoteJid, remoteJidAlt].some((jid) => jid?.replace(/\D/g, "") === owner)) {
+      return;
+    }
+
+    // Reação, apagar mensagem, avisos do WhatsApp etc. não são a Vizinha assumindo a conversa.
+    const content = this.unwrapMessageContent(message.message as Record<string, unknown> | undefined);
+    const description = describeOwnerMessage(content, this.extractText(message.message));
+    if (!description) {
       return;
     }
 
     try {
-      const text = this.extractText(message.message) || "[mensagem sem texto]";
-      await logMessage(instanceId, remoteJid, "out", `[Vizinha] ${text}`, { messageId, by: "owner" });
-      await pauseConversation(
-        instanceId,
-        remoteJid,
-        config.handoffPauseHours,
-        "A Vizinha respondeu pelo celular",
-        "owner"
-      );
-      logger.info({ instanceId, remoteJid, hours: config.handoffPauseHours }, "Owner replied manually; bot paused for this conversation");
+      if (await isLoggedMessage(instanceId, messageId)) {
+        return;
+      }
+
+      // Primeiro pausa (o que importa); depois guarda o que ela disse.
+      await pauseConversation(instanceId, remoteJid, config.handoffPauseHours, "A Vizinha respondeu pelo celular", "owner", remoteJidAlt);
+      logger.info({ instanceId, remoteJid, remoteJidAlt, hours: config.handoffPauseHours }, "Owner replied manually; bot paused for this conversation");
+
+      let text = description;
+      const media = await this.extractMediaPayload(socket, message);
+      if (media?.kind === "audio") {
+        const enriched = await enrichInboundMedia({
+          instanceId, remoteJid, messageId, text: description, receivedAt: new Date().toISOString(),
+          mediaKind: media.kind, mediaMimeType: media.mimeType, mediaBase64: media.base64,
+        });
+        text = enriched.text;
+      }
+      // Grava na mesma chave em que o cliente conversa (telefone ou "@lid"), para entrar no contexto.
+      const jid = await findConversationJid(instanceId, remoteJid, remoteJidAlt);
+      await logMessage(instanceId, jid, "out", `[Vizinha] ${text}`, { messageId, by: "owner" });
     } catch (error) {
       logger.error({ error, instanceId, remoteJid }, "Failed to pause conversation after owner reply");
     }
@@ -780,6 +810,7 @@ class InstanceManager {
       "viewOnceMessageV2",
       "viewOnceMessageV2Extension",
       "documentWithCaptionMessage",
+      "deviceSentMessage",
       "editedMessage",
     ] as const;
 

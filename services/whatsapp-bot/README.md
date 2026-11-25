@@ -44,7 +44,7 @@ Este servico cria uma base de bot WhatsApp no estilo "instancia + QR + webhook",
 
 ## Pedidos e pagamento pelo WhatsApp
 
-Configure `APP_URL=https://vizinhasalgateria.site` no bot para chamar o site correto.
+Configure `APP_URL=https://www.vizinhasalgateria.com.br` no bot para chamar o site correto.
 Configure `INTERNAL_ORDER_API_KEY` com o mesmo segredo no ambiente do site e do bot.
 Como alternativa, a `BOT_API_KEY` do bot deve corresponder à `BOT_SERVICE_API_KEY`
 do site. As chaves não devem ser publicadas nem usar o prefixo `NEXT_PUBLIC_`.

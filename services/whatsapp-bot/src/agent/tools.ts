@@ -20,7 +20,7 @@ import {
   weekdayOf,
   type LocalDate,
 } from "./dates.js";
-import { checkDeliveryArea, deliveryFeesFrom } from "./delivery-area.js";
+import { checkDeliveryArea, deliveryFeesFrom, LOCAL_DELIVERY_FEES } from "./delivery-area.js";
 import { stripAccents } from "./name-matching.js";
 import type { SiteApi, StoreInfo } from "./site-api.js";
 import { describeDraft, formatScheduledAt, missingFields, parseLines, type DraftState } from "./state.js";
@@ -100,7 +100,7 @@ export function buildMenuMessage(products: AgentProduct[], business: ToolDeps["b
       ? `${money(price)}${promo} a cada ${product.totalUnidades} unidades`
       : `${money(price)}${promo}`;
     const lines = [`*${product.nome}* — ${unitsLabel}`];
-    if (usesUnits(product)) lines.push(`Mínimo: ${lotSize(product)} unidades`);
+    if (usesUnits(product)) lines.push(`Mínimo: ${lotSize(product)} unidades (a partir disso, a quantidade que quiser)`);
     const rule = describeRule(product);
     if (rule) lines.push(rule);
     if (product.precisaSelecaoDeTipos && product.saboresSugeridos.length && String(product.categoria) !== "COMBO") {
@@ -188,7 +188,7 @@ export const TOOL_DECLARATIONS = [
   {
     name: "definir_entrega",
     description:
-      "Define entrega ou retirada. A entrega só vale do Centro de Cabedelo até Camboinha; fora disso é SÓ retirada (a ferramenta recusa e você oferece retirada). Em entrega, informe rua, número, bairro e, quando o bairro for 'Centro', a cidade (referência é opcional; use 'Sem referência' se o cliente disser que não tem). Devolve a taxa de entrega do bairro.",
+      "Define entrega ou retirada. A entrega só vale do Centro de Cabedelo até Camboinha (Camalaú incluído); fora disso é SÓ retirada (a ferramenta recusa e você oferece retirada). Em entrega, informe rua, número, bairro e, quando o bairro for 'Centro', a cidade (referência é opcional; use 'Sem referência' se o cliente disser que não tem). Devolve a taxa de entrega do bairro.",
     parameters: {
       type: "OBJECT",
       properties: {
@@ -403,10 +403,11 @@ async function setFulfillment(args: Record<string, unknown>, deps: ToolDeps): Pr
   const cidade = text(args.cidade);
   let taxa: string | undefined;
   if (bairro) {
-    const info = await deps.api.storeInfo();
-    const check = checkDeliveryArea(deliveryFeesFrom(info), bairro, cidade);
+    // Se o site não responder, o bot usa a própria lista de bairros em vez de falhar.
+    const info = await deps.api.storeInfo().catch(() => null);
+    const check = checkDeliveryArea(info ? deliveryFeesFrom(info) : LOCAL_DELIVERY_FEES, bairro, cidade);
     if (!check.covered) {
-      const area = info.deliveryArea ?? "Entregamos apenas do Centro de Cabedelo até Camboinha. Fora dessa área, só retirada.";
+      const area = info?.deliveryArea ?? "Entregamos apenas do Centro de Cabedelo até Camboinha. Fora dessa área, só retirada.";
       return check.needsCity
         ? {
             ok: false,

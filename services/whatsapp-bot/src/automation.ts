@@ -934,7 +934,7 @@ export async function processInboundMessage(job: InboundMessageJob) {
   }
 
   // A Vizinha assumiu a conversa (respondeu pelo celular ou o bot chamou um humano): o bot fica quieto.
-  const pause = await getActivePause(job.instanceId, job.remoteJid);
+  const pause = await getActivePause(job.instanceId, job.remoteJid, job.remoteJidAlt);
   if (pause) {
     logger.info(
       { instanceId: job.instanceId, remoteJid: job.remoteJid, pausedUntil: pause.pausedUntil, pausedBy: pause.pausedBy },

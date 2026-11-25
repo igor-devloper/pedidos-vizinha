@@ -71,7 +71,11 @@ export const BUSINESS_RULES = {
 
 export const BUSINESS_INFO = {
   name: process.env.BUSINESS_NAME?.trim() || "Vizinha Salgateria",
-  appUrl: process.env.APP_URL?.trim() || "http://localhost:3000",
+  // O domínio antigo (.site) saiu do ar: se a variável ainda apontar para ele, usa o novo.
+  appUrl: (process.env.APP_URL?.trim() || "http://localhost:3000").replace(
+    /^https?:\/\/(www\.)?vizinhasalgateria\.(site|com\.br)/i,
+    "https://www.vizinhasalgateria.com.br",
+  ),
   supportPhone: process.env.BUSINESS_WHATSAPP?.trim() || "(83) 99376-0485",
   ownerPhone:
     process.env.VIZINHA_OWNER_PHONE?.trim() ||

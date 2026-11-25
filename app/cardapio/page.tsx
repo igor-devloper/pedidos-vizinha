@@ -68,7 +68,7 @@ const TAGLINES: Record<string, { eyebrow: string; lead: string }> = {
   },
   BLACK: {
     eyebrow: "Black da Vizinha · salgados de lanche",
-    lead: "Entrega grátis do Centro de Cabedelo até Camalaú. Escolha seus salgados e finalize aqui mesmo.",
+    lead: "Salgados de lanche na Black. Escolha, diga quando quer receber e finalize aqui mesmo.",
   },
 };
 

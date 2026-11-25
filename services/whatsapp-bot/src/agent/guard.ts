@@ -62,7 +62,10 @@ export function buildCorrectionNotice(unverified: number[]) {
   ].join(" ");
 }
 
-/** No primeiro contato o cardápio é sempre enviado pelo código, mesmo que o modelo esqueça de pedir. */
+// Cliente que já chegou pedindo (ou foi passado para a Vizinha) não precisa do cardápio em cima da resposta.
+const SKIPS_MENU = ["enviar_cardapio", "adicionar_item", "definir_entrega", "verificar_data_hora", "definir_pagamento", "ver_resumo", "chamar_humano"];
+
+/** No primeiro contato o cardápio sai pelo código, a não ser que o cliente já esteja fazendo o pedido. */
 export function needsMenuAfterReply(firstContact: boolean, toolNames: string[]) {
-  return firstContact && !toolNames.includes("enviar_cardapio");
+  return firstContact && !toolNames.some((name) => SKIPS_MENU.includes(name));
 }

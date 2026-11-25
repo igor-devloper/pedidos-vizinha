@@ -72,7 +72,7 @@ function harness(overrides: { products?: AgentProduct[]; draft?: Partial<DraftSt
     async handoff(reason) { handoffs.push(reason); },
     lastCustomerText: () => customerText,
     now: () => clock,
-    business: { name: "Vizinha Salgateria", cardapioUrl: "https://www.vizinhasalgateria.site/cardapio", pickupAddress: "Rua A, 1", pickupReference: "Perto do mercadinho" },
+    business: { name: "Vizinha Salgateria", cardapioUrl: "https://www.vizinhasalgateria.com.br/cardapio", pickupAddress: "Rua A, 1", pickupReference: "Perto do mercadinho" },
   };
 
   return {
@@ -233,7 +233,7 @@ test("'Centro' existe em várias cidades: pede a cidade e só aceita Cabedelo", 
 
   const cabedelo = await h.run("definir_entrega", { tipo: "entrega", rua: "Rua Z", numero: "1", bairro: "Centro", cidade: "Cabedelo" });
   assert.equal(cabedelo.ok, true);
-  assert.equal(cabedelo.taxaDeEntrega, "Grátis");
+  assert.match(String(cabedelo.taxaDeEntrega), /^R\$\s5,00$/);
   assert.equal(h.draft.deliveryNeighborhood, "Centro, Cabedelo");
 });
 

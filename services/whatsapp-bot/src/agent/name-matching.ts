@@ -23,6 +23,10 @@ const SYNONYMS: Record<string, string> = {
   pasteizinho: "pastel",
   pasteis: "pastel",
   pastei: "pastel",
+  paste: "pastel",
+  frita: "frito",
+  fritinho: "frito",
+  queijinho: "queijo",
   risoles: "risole",
   rissole: "risole",
   rissoles: "risole",
@@ -97,15 +101,30 @@ function repairTypos(words: string[], vocabulary: Set<string>) {
   });
 }
 
+// Palavras que o cliente acrescenta e o cadastro nem sempre tem ("pastel de carne açucarado" = pastel doce).
+const FILLERS = new Set(["carne", "frito", "salgado", "salgadinho"]);
+
 const isSubset = (small: string[], large: string[]) => small.every((word) => large.includes(word));
 
 /** Palavras do cliente em sequência no início do nome da opção ("cento" → "Cento Tradicional"). */
 const isPrefix = (small: string[], large: string[]) => small.every((word, index) => large[index] === word);
 
 export function matchName(input: string, options: string[]): NameMatch {
+  const direct = matchWords(input, options, new Set());
+  if (direct.status !== "none") return direct;
+
+  // 4) sem as palavras "a mais"; 5) pelo primeiro nome ("pastel de ..."), sempre perguntando ao cliente.
+  const relaxed = matchWords(input, options, FILLERS);
+  if (relaxed.status !== "none") return relaxed;
+  const head = tokenize(input)[0];
+  const sameHead = head ? options.filter((option) => tokenize(option)[0] === head) : [];
+  return sameHead.length ? { status: "ambiguous", options: sameHead } : { status: "none" };
+}
+
+function matchWords(input: string, options: string[], ignored: Set<string>): NameMatch {
   const tokenized = options.map((option) => ({ option, words: tokenize(option) }));
   const vocabulary = new Set(tokenized.flatMap((entry) => entry.words));
-  const typed = tokenize(input);
+  const typed = tokenize(input).filter((word) => !ignored.has(word));
   if (typed.length === 0) return { status: "none" };
 
   const words = repairTypos(typed, vocabulary);

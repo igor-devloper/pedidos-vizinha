@@ -5,16 +5,15 @@ import { DELIVERY_FEES, getDeliveryFee, OUT_OF_AREA_MESSAGE } from "../lib/deliv
 import { checkDeliveryArea, deliveryFeesFrom, LOCAL_DELIVERY_FEES } from "../services/whatsapp-bot/src/agent/delivery-area.js";
 
 test("a área de entrega é só do Centro de Cabedelo até Camboinha", () => {
-  assert.deepEqual(DELIVERY_FEES.map((area) => area.fee), [0, 8]);
+  assert.deepEqual(DELIVERY_FEES.map((area) => area.fee), [5, 8]);
   assert.match(OUT_OF_AREA_MESSAGE, /Entregamos apenas do Centro de Cabedelo até Camboinha/);
 });
 
 test("bairros da área têm taxa; os demais não são atendidos", () => {
   assert.equal(getDeliveryFee("Camboinha II").fee, 8);
-  // Do Centro até Camalaú a entrega é grátis (fee 0), mas continua "dentro da área".
-  assert.equal(getDeliveryFee("Jardim Manguinhos").fee, 0);
+  assert.equal(getDeliveryFee("Jardim Manguinhos").fee, 5);
   assert.equal(getDeliveryFee("Camalaú").covered, true);
-  assert.equal(getDeliveryFee("Centro", "Cabedelo").fee, 0);
+  assert.equal(getDeliveryFee("Camalaú").fee, 5);
   assert.equal(getDeliveryFee("Ponta de Matos").covered, true);
   for (const outside of ["Poço", "Praia do Poço", "Intermares", "Jacaré", "Ponta de Campina", "Portal do Poço", "Bessa", "Manaíra", ""]) {
     const quote = getDeliveryFee(outside);
