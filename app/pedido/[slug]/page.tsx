@@ -5,7 +5,8 @@ import type { CSSProperties } from "react";
 import { ArrowLeft } from "lucide-react";
 
 import { AddToCartControls, FloatingCart } from "@/components/cart-ui";
-import { getFullStoreStatus } from "@/lib/business-hours";
+import { getFullStoreStatus, getUnavailableFlavors } from "@/lib/business-hours";
+import { comboMissingFlavors, filterAvailableFlavors } from "@/lib/flavor-availability";
 import { prisma } from "@/lib/db";
 import { formatCurrency } from "@/lib/pedidos";
 import { productImageUrl } from "@/lib/product-image";
@@ -42,7 +43,9 @@ export default async function PedidoPage({
   }
 
   const comboItens = getProdutoComboItens(produto as { comboItens?: unknown });
-  const saboresSugeridos = normalizeSaboresList(produto.saboresSugeridos);
+  const unavailableFlavors = await getUnavailableFlavors();
+  const saboresSugeridos = filterAvailableFlavors(normalizeSaboresList(produto.saboresSugeridos), unavailableFlavors);
+  const comboSemItem = comboMissingFlavors(produto, unavailableFlavors);
   const discountPercent = produto.emPromocao ? Number(produto.descontoPercentual || 0) : 0;
   const price = Number(produto.preco);
   const promotionalPrice = Number((price * (1 - discountPercent / 100)).toFixed(2));
@@ -150,6 +153,7 @@ export default async function PedidoPage({
                 siteTheme={businessStatus.siteTheme}
                 minimumQuantity={produto.productType?.minQuantity}
                 usesMinimumQuantity={Boolean(produto.productType?.allowsMultiple && produto.productType?.minQuantity)}
+                soldOutNote={comboSemItem.length > 0 ? `Hoje não temos ${comboSemItem.join(", ")}, então este combo está indisponível.` : undefined}
               />
             </div>
           </div>

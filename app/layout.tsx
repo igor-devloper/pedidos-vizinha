@@ -5,6 +5,7 @@ import { Toaster } from "sonner";
 
 import { SiteFooter } from "@/components/vizinha/site-footer";
 import { SiteHeader, SiteMain, ThemeChecker } from "@/components/vizinha/site-chrome";
+import { ViewportSync } from "@/components/vizinha/viewport-sync";
 import { getStoreSettings } from "@/lib/business-hours";
 import { normalizeStoreSiteTheme } from "@/lib/site-theme";
 
@@ -31,6 +32,10 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   themeColor: "#8a0f78",
+  // Página até a borda (safe-area) e teclado que encolhe a tela no Android; o iOS é tratado pelo ViewportSync.
+  // O zoom do usuário continua liberado (acessibilidade): os campos têm 16px, então o iOS não dá zoom sozinho.
+  viewportFit: "cover",
+  interactiveWidget: "resizes-content",
 };
 
 async function getSiteSettings() {
@@ -53,8 +58,9 @@ export default async function RootLayout({
   return (
     <html lang="pt-BR" data-theme={siteTheme}>
       <body
-        className={`${montserrat.variable} ${blackDisplay.variable} vz-page-bg min-h-screen font-sans text-ink antialiased`}
+        className={`${montserrat.variable} ${blackDisplay.variable} vz-page-bg min-h-dvh font-sans text-ink antialiased`}
       >
+        <ViewportSync />
         <a href="#conteudo" className="skip-link">
           Pular para o conteúdo
         </a>

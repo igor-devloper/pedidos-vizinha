@@ -13,6 +13,7 @@ import {
   type StoreSettingsData,
 } from "@/components/manhia-admin-dashboard";
 import { getStoreSettings } from "@/lib/business-hours";
+import { normalizeUnavailableFlavors } from "@/lib/flavor-availability";
 import { processPaidPedidosSideEffects } from "@/lib/pedido-service";
 import {
   processPaidCartOrdersSideEffects,
@@ -244,6 +245,7 @@ export default async function ManhiaPage() {
       initialProductTypes={productTypes}
       initialCupons={cupons}
       initialSettings={initialSettings}
+      initialUnavailableFlavors={normalizeUnavailableFlavors(settingsRaw.unavailableFlavors)}
     />
   );
 }

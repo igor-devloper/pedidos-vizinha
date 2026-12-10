@@ -139,21 +139,21 @@ export function ManhiaConversationsPanel({ botConfigured }: { botConfigured: boo
   };
 
   return (
-    <Card className="border-pink-200 bg-white/95 shadow-lg shadow-pink-100/40">
+    <Card className="border-pink-200 bg-white shadow-pink-100/40">
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-pink-800">
           <MessageCircle className="h-5 w-5" />
           Conversas do WhatsApp
           {loading && <LoaderCircle className="h-4 w-4 animate-spin text-pink-400" />}
         </CardTitle>
-        <p className="text-base text-slate-600">
+        <p className="text-base text-ink-muted">
           Quando você responde pelo celular, o bot fica quieto naquela conversa. Aqui você também pode pausar ou
           retomar o bot e ver o que o assistente fez em cada atendimento.
         </p>
       </CardHeader>
       <CardContent className="space-y-3">
         {conversations.length === 0 ? (
-          <p className="text-base text-slate-600">Nenhuma conversa registrada ainda.</p>
+          <p className="text-base text-ink-muted">Nenhuma conversa registrada ainda.</p>
         ) : (
           conversations.map((conversation) => {
             const key = `${conversation.instanceId}:${conversation.remoteJid}`;
@@ -163,12 +163,12 @@ export function ManhiaConversationsPanel({ botConfigured }: { botConfigured: boo
                 <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
                   <div className="min-w-0 space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <h3 className="text-lg font-semibold text-slate-900">{conversationTitle(conversation)}</h3>
+                      <h3 className="text-lg font-semibold text-ink">{conversationTitle(conversation)}</h3>
                       <Badge
                         className={
                           paused
-                            ? "border border-amber-300 bg-amber-50 text-amber-800"
-                            : "border border-emerald-300 bg-emerald-50 text-emerald-800"
+                            ? "border border-amber-300 bg-notice/40 text-notice-ink"
+                            : "border border-emerald-300 bg-open-soft text-open"
                         }
                       >
                         {paused ? `Bot pausado até ${formatTime(conversation.pausedUntil as string)}` : "Bot ativo"}
@@ -183,13 +183,13 @@ export function ManhiaConversationsPanel({ botConfigured }: { botConfigured: boo
                       )}
                     </div>
                     {paused && conversation.pauseReason && (
-                      <p className="text-sm text-amber-800">Motivo: {conversation.pauseReason}</p>
+                      <p className="text-sm text-notice-ink">Motivo: {conversation.pauseReason}</p>
                     )}
-                    <p className="line-clamp-2 break-words text-base text-slate-700">
+                    <p className="line-clamp-2 break-words text-base text-ink-muted">
                       <span className="font-medium">{conversation.lastKind === "in" ? "Cliente: " : "Bot: "}</span>
                       {conversation.lastContent}
                     </p>
-                    <p className="text-sm text-slate-700">{formatTime(conversation.lastAt)}</p>
+                    <p className="text-sm text-ink-muted">{formatTime(conversation.lastAt)}</p>
                   </div>
 
                   <div className="flex flex-wrap gap-2">
@@ -211,8 +211,8 @@ export function ManhiaConversationsPanel({ botConfigured }: { botConfigured: boo
                       onClick={() => void togglePause(conversation)}
                       className={
                         paused
-                          ? "min-h-11 rounded-full border-emerald-300 text-emerald-800 hover:bg-emerald-50"
-                          : "min-h-11 rounded-full border-amber-300 text-amber-800 hover:bg-amber-50"
+                          ? "min-h-11 rounded-full border-emerald-300 text-open hover:bg-open-soft"
+                          : "min-h-11 rounded-full border-amber-300 text-notice-ink hover:bg-notice/40"
                       }
                     >
                       {paused ? <PlayCircle className="mr-2 h-4 w-4" /> : <PauseCircle className="mr-2 h-4 w-4" />}
@@ -244,11 +244,11 @@ export function ManhiaConversationsPanel({ botConfigured }: { botConfigured: boo
           </DialogHeader>
 
           {!log ? (
-            <div className="flex items-center gap-2 text-slate-600">
+            <div className="flex items-center gap-2 text-ink-muted">
               <LoaderCircle className="h-4 w-4 animate-spin" /> Carregando...
             </div>
           ) : log.length === 0 ? (
-            <p className="text-slate-600">Sem mensagens registradas.</p>
+            <p className="text-ink-muted">Sem mensagens registradas.</p>
           ) : (
             <ol className="space-y-2">
               {log.map((entry) => {
@@ -256,10 +256,10 @@ export function ManhiaConversationsPanel({ botConfigured }: { botConfigured: boo
                   const meta = entry.meta as { args?: unknown; result?: { ok?: boolean } } | null;
                   const failed = meta?.result?.ok === false;
                   return (
-                    <li key={entry.id} className="rounded-lg border border-slate-200 bg-slate-50 p-2 text-sm text-slate-700">
+                    <li key={entry.id} className="rounded-lg border border-border bg-cream p-2 text-sm text-ink-muted">
                       <details>
                         <summary className="cursor-pointer font-mono">
-                          {failed ? "⚠️" : "🔧"} {entry.content} <span className="text-slate-700">{formatTime(entry.createdAt)}</span>
+                          {failed ? "⚠️" : "🔧"} {entry.content} <span className="text-ink-muted">{formatTime(entry.createdAt)}</span>
                         </summary>
                         <pre className="mt-2 overflow-x-auto whitespace-pre-wrap break-words text-xs">
                           {JSON.stringify(entry.meta, null, 2)}
@@ -270,7 +270,7 @@ export function ManhiaConversationsPanel({ botConfigured }: { botConfigured: boo
                 }
                 if (entry.kind === "event") {
                   return (
-                    <li key={entry.id} className="text-center text-sm text-slate-700">
+                    <li key={entry.id} className="text-center text-sm text-ink-muted">
                       {entry.content} · {formatTime(entry.createdAt)}
                     </li>
                   );
@@ -280,11 +280,11 @@ export function ManhiaConversationsPanel({ botConfigured }: { botConfigured: boo
                   <li key={entry.id} className={mine ? "flex justify-end" : "flex justify-start"}>
                     <div
                       className={`max-w-[85%] whitespace-pre-wrap break-words rounded-2xl px-3 py-2 text-base ${
-                        mine ? "bg-pink-100 text-slate-900" : "bg-white text-slate-900 ring-1 ring-slate-200"
+                        mine ? "bg-pink-100 text-ink" : "bg-white text-ink ring-1 ring-slate-200"
                       }`}
                     >
                       {entry.content}
-                      <div className="mt-1 text-xs text-slate-700">{formatTime(entry.createdAt)}</div>
+                      <div className="mt-1 text-xs text-ink-muted">{formatTime(entry.createdAt)}</div>
                     </div>
                   </li>
                 );

@@ -3,6 +3,7 @@ import {
   getAllowedSalgadoTypes,
   validateCartItemQuantities,
 } from "../order-quantity.js";
+import { flavorSoldOutMessage, isFlavorUnavailable, joinNames } from "../flavor-availability.js";
 import { matchName, resolveFlavors, type FlavorRequest } from "./name-matching.js";
 
 // Regras de carrinho do agente. Espelham as do site (order-quantity + order-creation-service):
@@ -20,6 +21,8 @@ export type AgentProduct = {
   maxTiposSalgado: number;
   permitePagamentoParcial: boolean;
   saboresSugeridos: string[];
+  /** Subconjunto de saboresSugeridos (ou itens do combo) que acabou hoje. Não pode ser vendido. */
+  saboresIndisponiveis?: string[];
   comboItens: unknown;
   antecedenciaMinimaHoras: number | null;
   precisaSelecaoDeTipos: boolean;
@@ -241,7 +244,15 @@ export function setLine(products: AgentProduct[], lines: CartLine[], args: SetLi
   }
 
   // 2) Sabores
+  const soldOutToday = product.saboresIndisponiveis ?? [];
   let selectedItems = existing?.selectedItems ?? [];
+  if (isCombo(product) && soldOutToday.length > 0) {
+    return {
+      ok: false,
+      erro: `O combo ${product.nome} está indisponível hoje: ${joinNames(soldOutToday)} acabou.`,
+      sugestoes: ["Diga ao cliente que esse combo não está disponível hoje e ofereça outro produto do cardápio."],
+    } satisfies CartFailure;
+  }
   if (isCombo(product)) {
     selectedItems = comboSelection(product, quantity);
   } else if (!product.precisaSelecaoDeTipos) {
@@ -257,9 +268,19 @@ export function setLine(products: AgentProduct[], lines: CartLine[], args: SetLi
         erro: [
           ...unknown.map((problem) => `Não temos "${problem.input}" em ${product.nome}.`),
           ...ambiguous.map((problem) => `"${problem.input}" pode ser: ${problem.kind === "ambiguous" ? problem.options.join(" ou ") : ""}.`),
-          `Sabores de ${product.nome}: ${product.saboresSugeridos.join(", ")}.`,
+          `Sabores de ${product.nome} hoje: ${product.saboresSugeridos.filter((name) => !isFlavorUnavailable(name, soldOutToday)).join(", ")}.`,
         ].join(" "),
         sugestoes: ["Peça ao cliente para escolher entre os sabores disponíveis, sem inventar."],
+      } satisfies CartFailure;
+    }
+
+    const soldOut = resolved.filter((entry) => isFlavorUnavailable(entry.tipo, soldOutToday)).map((entry) => entry.tipo);
+    if (soldOut.length) {
+      const stillHave = product.saboresSugeridos.filter((name) => !isFlavorUnavailable(name, soldOutToday));
+      return {
+        ok: false,
+        erro: `${flavorSoldOutMessage(soldOut)} (acabou hoje, não pode ser anotado).`,
+        sugestoes: [stillHave.length ? `Ofereça só o que tem hoje em ${product.nome}: ${stillHave.join(", ")}.` : `Hoje não há sabores disponíveis em ${product.nome}.`],
       } satisfies CartFailure;
     }
 

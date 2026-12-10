@@ -1,9 +1,10 @@
 import {
+  getBusinessDateKey,
   getBusinessHoursStatus,
   getBusinessTimeParts,
   getBusinessWeekday,
 } from "@/lib/business-hours";
-import { getScheduleForWeekday, normalizeOperationSchedule } from "@/lib/site-config";
+import { getScheduleForDate, getScheduleForWeekday, normalizeOperationSchedule } from "@/lib/site-config";
 
 const WEEKDAY_NAMES = ["domingo", "segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado"];
 
@@ -13,8 +14,9 @@ export function describeNextOpening(now: Date, operationSchedule: unknown) {
   const today = getBusinessTimeParts(now);
   const weekday = getBusinessWeekday(now);
 
-  for (let offset = 0; offset <= 7; offset += 1) {
-    const day = getScheduleForWeekday(schedule, (weekday + offset) % 7);
+  for (let offset = 0; offset <= 14; offset += 1) {
+    const target = new Date(now.getTime() + offset * 86_400_000);
+    const day = getScheduleForDate(schedule, getBusinessDateKey(target), (weekday + offset) % 7);
     if (!day) continue;
     if (offset === 0 && today.hour * 60 + today.minute >= day.openHour * 60) continue;
 
@@ -88,7 +90,7 @@ export function buildStoreStatusView({
   }
 
   if (getBusinessHoursStatus(now, schedule).isOpen) {
-    const today = getScheduleForWeekday(schedule, getBusinessWeekday(now));
+    const today = getScheduleForDate(schedule, getBusinessDateKey(now), getBusinessWeekday(now));
     return {
       open: true,
       title: today ? `Estamos abertos agora · até as ${today.closeHour}h` : "Estamos abertos agora",

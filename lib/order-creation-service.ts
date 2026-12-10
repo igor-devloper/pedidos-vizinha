@@ -1,6 +1,6 @@
 import { randomUUID } from "crypto";
 import { MetodoPagamento, OrderSource, OrderStatus, PedidoStatus, Prisma } from "@prisma/client";
-import { getFullStoreStatus, isSameBusinessDate } from "@/lib/business-hours";
+import { getFullStoreStatus, getUnavailableFlavors, isSameBusinessDate } from "@/lib/business-hours";
 import { validateCartItemQuantities } from "@/lib/cart-quantity";
 import { prisma } from "@/lib/db";
 import { getDeliveryFee, OUT_OF_AREA_MESSAGE } from "@/lib/delivery";
@@ -28,9 +28,10 @@ export async function previewValidatedOrder(input: NormalizedOrderInput) {
     where: { id: { in: input.items.map((item) => item.productId) }, ativo: true }, include: { productType: true },
   });
   if (products.length !== new Set(input.items.map((item) => item.productId)).size) throw new Error("Produto inexistente ou indisponível.");
+  const unavailableFlavors = await getUnavailableFlavors();
   const normalizedItems = input.items.map((item) => {
     const product = products.find((candidate) => candidate.id === item.productId)!;
-    const quantities = validateCartItemQuantities({ product, audience: "VIZINHA", quantity: item.quantity, requestedUnits: item.requestedUnits, selectedItems: item.selectedItems });
+    const quantities = validateCartItemQuantities({ product, audience: "VIZINHA", quantity: item.quantity, requestedUnits: item.requestedUnits, selectedItems: item.selectedItems, unavailableFlavors });
     const basePrice = Number(product.preco);
     const discount = product.emPromocao ? Number(product.descontoPercentual) : 0;
     const unitPrice = Number((basePrice * (1 - discount / 100)).toFixed(2));

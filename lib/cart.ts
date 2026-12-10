@@ -6,6 +6,7 @@ import { prisma } from "@/lib/db";
 import { calculateDiscountedSubtotal } from "@/lib/descontos";
 import { productImageUrl } from "@/lib/product-image";
 import { getProdutoComboItens } from "@/lib/produtos";
+import { filterAvailableFlavors, selectedUnavailableFlavors, comboMissingFlavors } from "@/lib/flavor-availability";
 import { normalizeSaboresList } from "@/lib/sabores";
 import {
   normalizeCartSelectedItemsCanonical,
@@ -122,7 +123,7 @@ export async function getCurrentCart(audience: CartAudience = "VIZINHA") {
   return { sessionId, isNew, cart };
 }
 
-export function serializeCart(cart: CartWithItems, audience: CartAudience = "VIZINHA") {
+export function serializeCart(cart: CartWithItems, audience: CartAudience = "VIZINHA", unavailableFlavors: string[] = []) {
   const items = cart.items.map((item) => {
     const quantities = validateCartItemQuantities({
       product: item.product,
@@ -164,10 +165,14 @@ export function serializeCart(cart: CartWithItems, audience: CartAudience = "VIZ
       totalUnidades: item.product.totalUnidades,
       maxTiposSalgado: item.product.maxTiposSalgado,
       permitePagamentoParcial: item.product.permitePagamentoParcial,
-      saboresSugeridos: normalizeSaboresList(item.product.saboresSugeridos),
+      saboresSugeridos: filterAvailableFlavors(normalizeSaboresList(item.product.saboresSugeridos), unavailableFlavors),
       comboItens,
       precisaSelecaoDeTipos: item.product.precisaSelecaoDeTipos,
       selectedItems: quantities.selectedItems,
+      // Sabores que já estavam no carrinho e acabaram depois: a tela pede para trocar.
+      soldOutFlavors: String(item.product.categoria) === "COMBO"
+        ? comboMissingFlavors(item.product, unavailableFlavors)
+        : selectedUnavailableFlavors(quantities.selectedItems, unavailableFlavors),
     };
   });
 

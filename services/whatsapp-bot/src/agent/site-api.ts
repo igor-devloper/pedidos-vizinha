@@ -10,6 +10,8 @@ export type StoreInfo = {
   closedByOwner: boolean;
   todayHours: string;
   weeklyHours: string[];
+  /** Datas com horário diferente (ou fechadas) cadastradas no painel. */
+  specialDates?: string[];
   minimumLeadHours: number;
   slotMinutes: number;
   earliestOrderTime: string | null;

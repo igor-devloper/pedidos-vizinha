@@ -170,6 +170,8 @@
     @apply border-border outline-ring/50;
   }
   html {
+    /* Sem o cinza do toque no celular; o feedback do toque é o :active de cada botão. */
+    -webkit-tap-highlight-color: transparent;
     /* 18px no celular (leitura confortável); 16px no computador. O zoom do navegador continua liberado. */
     font-size: 112.5%;
     -webkit-text-size-adjust: 100%;
@@ -182,6 +184,34 @@
   body {
     @apply bg-background text-foreground;
     line-height: 1.6;
+  }
+  /* iOS dá zoom na página quando o campo tem menos de 16px. Campos sempre com 16px ou mais. */
+  input,
+  textarea,
+  select {
+    font-size: max(1rem, 16px);
+  }
+  /* Toque sem espera de 300 ms e sem selecionar o texto do botão (texto de conteúdo continua selecionável). */
+  button,
+  a,
+  [role="button"],
+  [role="tab"],
+  summary,
+  label[for] {
+    touch-action: manipulation;
+  }
+  button,
+  [role="button"],
+  [role="tab"] {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+  /* Campo em foco nunca encosta na borda: sobra espaço para rolar até ele. */
+  input,
+  textarea,
+  select {
+    scroll-margin-block: 7rem;
   }
   /* Palavras compridas nunca estouram a tela, nem com zoom de 200%. */
   h1, h2, h3, h4, p, li, label, legend, dt, dd {

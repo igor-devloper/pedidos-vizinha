@@ -1,5 +1,24 @@
 # Changelog
 
+## 2026-12-10 - Grade de sabores, datas especiais, teclado no celular e bot sem invenção
+
+- **Aba "Hoje" no painel** (primeira aba): botão grande de receber/pausar pedidos, horário de hoje (mudar só hoje ou fechar hoje)
+  e a **grade de sabores**: um toque marca "Acabou", outro toque volta para "Tem". "Tudo disponível" zera a grade (com "Desfazer").
+- Sabor que acabou some do cardápio, da página do produto e do carrinho; o checkout recusa o pedido (site e WhatsApp);
+  combo com item esgotado fica indisponível. Nova coluna `StoreSettings.unavailableFlavors` (migration `20261210120000_add_unavailable_flavors`)
+  e rota `PATCH /api/manhia/sabores`.
+- **Datas especiais** (Operação): feriado, folga ou horário diferente em um dia só. Vale no lugar do horário da semana no site,
+  no checkout e no bot, e some sozinha depois que a data passa (`overrides` dentro de `operationSchedule`, sem migration).
+- **Datas especiais com intervalo**: em Operação, "Vários dias" cadastra de um dia até outro de uma vez (até 60 dias, ex.: férias de 24/12 a 02/01). A lista junta dias seguidos iguais ("De qui, 24/12 a dom, 27/12") e o bot fala o intervalo inteiro.
+- **Bot**: não anota nem oferece sabor que acabou; bloqueia respostas que inventam promoção, desconto, brinde, oferta, feriado ou
+  "horário especial" que não estejam cadastrados (`findInventedClaims`); o prompt tem a seção PROMOÇÕES com o que realmente existe.
+- **Celular (iOS e Android)**: o carrinho acompanha a área visível acima do teclado e o campo em foco rola para a vista
+  (`ViewportSync`); campos com 16px, sem cinza no toque, `viewport-fit=cover` e `interactive-widget=resizes-content`.
+- **Correção: pedido pago sendo cancelado sozinho.** Quando o PIX de uma tentativa antiga expirava (ou um cartão era recusado), o Mercado Pago avisava "cancelado" e o sistema derrubava também pedidos que já estavam pagos/aceitos. Agora um pedido pago só é cancelado por estorno do próprio pagamento (`lib/order-payment-transition.ts`, usado em `applyCartOrderPayment` e em `handleMercadoPagoPaymentUpdate`); a rota de pagamento não gera mais PIX novo para pedido já pago; a página de confirmação prefere o pagamento aprovado ao mais recente.
+- **Formulário do pedido no celular redesenhado**: os passos "Seus dados" e "Entrega e horário" agora mostram **uma pergunta por tela** (nome, WhatsApp, e-mail; como receber, endereço, referência, dia, horário), com o campo grande logo abaixo da pergunta, foco automático, Enter avança e o cabeçalho encolhe quando o teclado abre. O horário vira botões grandes (ou a roda nativa do celular quando há muitos). No computador continua tudo numa tela só.
+- **Visual do painel** na paleta da Vizinha (tokens `brand`, `ink`, `cream`, `open`, `closed`, `notice`): cabeçalho fixo, abas roláveis
+  com alvo de toque de 48px, sem sombras verdes nem cores soltas. A aba "Salgados" agora se chama "Produção".
+
 ## 2026-06-21 - Refatoração de tipos, carrinho, checkout e dashboard
 
 - Adicionado `ProductType` ao Prisma, com tipos padrão: Cento, Meio Cento, Porção e Avulso.

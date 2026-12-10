@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { cartInclude, getCurrentCart, normalizeCartAudience, serializeCart, setCartSessionCookie } from "@/lib/cart";
+import { getUnavailableFlavors } from "@/lib/business-hours";
 import { prisma } from "@/lib/db";
 import { CartQuantityValidationError, validateCartItemQuantities } from "@/lib/cart-quantity";
 
@@ -25,6 +26,7 @@ export async function PATCH(
       include: { product: { omit: { imagemBase64: true }, include: { productType: true } } },
     });
     if (!existingItem) return NextResponse.json({ error: "Item não encontrado." }, { status: 404 });
+    const unavailableFlavors = await getUnavailableFlavors();
     const quantities = validateCartItemQuantities({
       product: existingItem.product,
       audience,
@@ -32,6 +34,8 @@ export async function PATCH(
       requestedUnits: body.requestedUnits ?? existingItem.requestedUnits ?? undefined,
       selectedItems: "selectedItems" in body ? body.selectedItems : existingItem.selectedItems,
       requireCompleteSelection: false,
+      // Só recusa sabor esgotado quando o cliente está escolhendo sabores; mudar a quantidade não trava.
+      unavailableFlavors: "selectedItems" in body ? unavailableFlavors : [],
     });
     const patch: {
       quantity: number;
@@ -52,7 +56,7 @@ export async function PATCH(
     });
 
     const updated = await loadUpdatedCart(cart.id);
-    const response = NextResponse.json(serializeCart(updated, audience));
+    const response = NextResponse.json(serializeCart(updated, audience, unavailableFlavors));
 
     if (isNew) {
       setCartSessionCookie(response, sessionId, audience);
@@ -82,7 +86,7 @@ export async function DELETE(
     });
 
     const updated = await loadUpdatedCart(cart.id);
-    const response = NextResponse.json(serializeCart(updated, audience));
+    const response = NextResponse.json(serializeCart(updated, audience, await getUnavailableFlavors()));
 
     if (isNew) {
       setCartSessionCookie(response, sessionId, audience);

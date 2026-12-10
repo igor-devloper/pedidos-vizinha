@@ -26,7 +26,7 @@ import { createGeminiModel } from "./gemini-model.js";
 import { buildSystemPrompt } from "./prompt.js";
 import { createSiteApi, type StoreInfo } from "./site-api.js";
 import { deliveryFeesFrom, LOCAL_DELIVERY_FEES } from "./delivery-area.js";
-import { buildFacts, deniesDelivery, findUnknownStreets, mentionedDeliveryArea, sanitizeReply } from "./facts.js";
+import { buildFacts, deniesDelivery, findInventedClaims, findUnknownStreets, mentionedDeliveryArea, sanitizeReply } from "./facts.js";
 import { extractPayment } from "./payment-parse.js";
 import { isRepeatingItself } from "./repetition.js";
 import { describeDraft, missingFields, type DraftState } from "./state.js";
@@ -35,6 +35,7 @@ import { buildMenuMessage, executeTool, isClearConfirmation, type ToolDeps } fro
 const FALLBACK_REPLY = "Só um instante, a Vizinha já te responde por aqui. 🙏";
 const PROOF_REPLY = "Recebi seu comprovante! 🙏 A Vizinha vai conferir e já te responde.";
 const CONFUSED_REPLY = "Desculpe, não entendi direito. Pode me explicar de outro jeito?";
+const UNVERIFIED_REPLY = "Isso eu não consigo confirmar por aqui. Posso te ajudar com o cardápio, os horários e o seu pedido. 😊";
 const OWNER_FAILURE_ALERT_COOLDOWN_MS = 30 * 60_000;
 
 const lastOwnerFailureAlertAt = new Map<string, number>();
@@ -279,7 +280,7 @@ export async function handleAgentTurn(
     ...history.filter((content) => content.role === "user").flatMap((content) =>
       content.parts.map((part) => (typeof part.text === "string" ? part.text : ""))),
   ];
-  const rejection: { kind: "address" | "delivery" | "other" } = { kind: "other" };
+  const rejection: { kind: "address" | "delivery" | "invented" | "other" } = { kind: "other" };
 
   const model = createGeminiModel(
     buildSystemPrompt({
@@ -327,6 +328,15 @@ export async function handleAgentTurn(
           rejection.kind = "delivery";
           return `[Aviso do sistema] Nós ENTREGAMOS em ${mentioned.name} (taxa ${mentioned.feeText}). Reescreva a resposta.`;
         }
+        const invented = findInventedClaims(reply, {
+          hasPromotion: products.some((product) => product.emPromocao && Number(product.descontoPercentual) > 0),
+          hasSpecialDates: Boolean(storeInfo?.specialDates?.length),
+        });
+        if (invented.length) {
+          rejection.kind = "invented";
+          logger.warn({ instanceId: job.instanceId, invented }, "Agent reply invented an offer or special schedule; asking for a rewrite");
+          return "[Aviso do sistema] Você afirmou algo que não está nos dados da loja (" + invented.map((sentence) => `"${sentence}"`).join("; ") + "). Não existe promoção, desconto, brinde, oferta, feriado nem horário especial a menos que esteja em DADOS DA LOJA ou numa ferramenta. Reescreva a resposta só com fatos confirmados; se não souber, diga que não tem essa informação.";
+        }
         const claimsOrderDone = /(pedido (j[aá] )?(foi |est[aá] )?(finalizado|criado|confirmado|registrado)|instru[cç][oõ]es (de|para o) pagamento (j[aá] )?foram enviadas|link de pagamento (j[aá] )?(foi enviado|est[aá] acima))/i.test(reply);
         const orderCreated = Boolean(draft.orderId) || toolCalls.some((call) => call.name === "finalizar_pedido" && call.result.ok !== false);
         if (claimsOrderDone && !orderCreated) {
@@ -368,6 +378,13 @@ export async function handleAgentTurn(
     if (result.blocked && rejection.kind === "delivery" && mentioned) {
       afterReply.length = 0;
       await send(`Entregamos em ${mentioned.name} sim! A taxa é *${mentioned.feeText}*. Qual a rua e o número?`);
+      return;
+    }
+
+    if (result.blocked && rejection.kind === "invented") {
+      await logMessage(job.instanceId, job.remoteJid, "event", "Resposta barrada: inventava oferta, promoção ou horário especial");
+      afterReply.length = 0;
+      await send(UNVERIFIED_REPLY);
       return;
     }
 

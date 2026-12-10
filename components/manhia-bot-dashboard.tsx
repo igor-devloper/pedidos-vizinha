@@ -149,15 +149,15 @@ function getStatusInfo(status: string) {
 function getStatusClass(status: string) {
   switch (status) {
     case "connected":
-      return "border border-emerald-200 bg-emerald-50 text-emerald-700";
+      return "border border-open/30 bg-open-soft text-open";
     case "qr":
-      return "border border-amber-200 bg-amber-50 text-amber-700";
+      return "border border-notice bg-notice/40 text-notice-ink";
     case "connecting":
     case "reconnecting":
     case "standby":
       return "border border-sky-200 bg-sky-50 text-sky-700";
     case "disconnected":
-      return "border border-slate-200 bg-slate-100 text-slate-600";
+      return "border border-border bg-brand-soft text-ink-muted";
     default:
       return "border border-pink-200 bg-pink-50 text-pink-700";
   }
@@ -508,7 +508,7 @@ export function ManhiaBotDashboard({
   return (
     <div className="px-4 py-8 sm:px-6 lg:px-8">
       <div className="mx-auto flex max-w-7xl flex-col gap-6">
-        <section className="flex flex-col gap-4 rounded-[2rem] border border-pink-200/80 bg-white/95 p-6 shadow-xl shadow-pink-100/50">
+        <section className="flex flex-col gap-4 rounded-2xl border border-pink-200/80 bg-white p-6 shadow-xl shadow-pink-100/50">
           <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
             <div className="space-y-2">
               <Badge className="border border-pink-200 bg-pink-100 text-pink-700">
@@ -517,7 +517,7 @@ export function ManhiaBotDashboard({
               <h1 className="text-3xl font-semibold text-pink-800">
                 Dashboard de instâncias e fluxos
               </h1>
-              <p className="max-w-3xl text-sm leading-6 text-slate-700">
+              <p className="max-w-3xl text-sm leading-6 text-ink-muted">
                 Aqui você gerencia instâncias, abre QR em tempo real e edita os
                 fluxos automatizados do bot.
               </p>
@@ -548,7 +548,7 @@ export function ManhiaBotDashboard({
               <p className="text-xs uppercase tracking-[0.25em] text-pink-500">
                 Instâncias
               </p>
-              <p className="mt-2 text-2xl font-semibold text-slate-900">
+              <p className="mt-2 text-2xl font-semibold text-ink">
                 {instances.length}
               </p>
             </div>
@@ -556,7 +556,7 @@ export function ManhiaBotDashboard({
               <p className="text-xs uppercase tracking-[0.25em] text-pink-500">
                 Conectadas
               </p>
-              <p className="mt-2 text-2xl font-semibold text-slate-900">
+              <p className="mt-2 text-2xl font-semibold text-ink">
                 {connectedCount}
               </p>
             </div>
@@ -564,7 +564,7 @@ export function ManhiaBotDashboard({
               <p className="text-xs uppercase tracking-[0.25em] text-pink-500">
                 Fluxos
               </p>
-              <p className="mt-2 text-2xl font-semibold text-slate-900">
+              <p className="mt-2 text-2xl font-semibold text-ink">
                 {flows.length}
               </p>
             </div>
@@ -572,17 +572,17 @@ export function ManhiaBotDashboard({
               <p className="text-xs uppercase tracking-[0.25em] text-pink-500">
                 Serviço do bot
               </p>
-              <p className="mt-2 text-sm font-semibold text-slate-900">
+              <p className="mt-2 text-sm font-semibold text-ink">
                 {botConfigured ? "Configurado" : "Pendente"}
               </p>
               {botBaseUrl && (
-                <p className="mt-1 break-all text-xs text-slate-700">{botBaseUrl}</p>
+                <p className="mt-1 break-all text-xs text-ink-muted">{botBaseUrl}</p>
               )}
             </div>
           </div>
 
           {!botConfigured && (
-            <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-700">
+            <div className="rounded-2xl border border-notice bg-notice/40 px-4 py-3 text-sm text-notice-ink">
               Defina `BOT_SERVICE_URL` e `BOT_SERVICE_API_KEY` no app Next para o
               painel conseguir conversar com o serviço do bot.
             </div>
@@ -593,7 +593,7 @@ export function ManhiaBotDashboard({
 
         <div className="grid gap-6 xl:grid-cols-[1.05fr_0.95fr]">
           <section className="space-y-6">
-            <Card className="border-pink-200 bg-white/95 shadow-lg shadow-pink-100/40">
+            <Card className="border-pink-200 bg-white shadow-pink-100/40">
               <CardHeader>
                 <CardTitle className="text-pink-800">
                   Criar nova instância
@@ -602,7 +602,7 @@ export function ManhiaBotDashboard({
               <CardContent>
                 <form className="grid gap-4 md:grid-cols-2" onSubmit={handleCreateInstance}>
                   <div className="space-y-2">
-                    <label className="text-sm font-medium text-slate-700">
+                    <label className="text-sm font-medium text-ink-muted">
                       Nome da instância
                     </label>
                     <Input
@@ -618,7 +618,7 @@ export function ManhiaBotDashboard({
                     />
                   </div>
                   <div className="space-y-2">
-                    <label className="text-sm font-medium text-slate-700">
+                    <label className="text-sm font-medium text-ink-muted">
                       Número principal
                     </label>
                     <Input
@@ -634,7 +634,7 @@ export function ManhiaBotDashboard({
                     />
                   </div>
                   <div className="space-y-2 md:col-span-2">
-                    <label className="text-sm font-medium text-slate-700">
+                    <label className="text-sm font-medium text-ink-muted">
                       Webhook da instância
                     </label>
                     <Input
@@ -672,7 +672,7 @@ export function ManhiaBotDashboard({
               </CardContent>
             </Card>
 
-            <Card className="border-pink-200 bg-white/95 shadow-lg shadow-pink-100/40">
+            <Card className="border-pink-200 bg-white shadow-pink-100/40">
               <CardHeader className="flex flex-row items-center justify-between">
                 <CardTitle className="text-pink-800">Instâncias</CardTitle>
                 {loadingInstances && (
@@ -681,7 +681,7 @@ export function ManhiaBotDashboard({
               </CardHeader>
               <CardContent className="space-y-4">
                 {instances.length === 0 ? (
-                  <p className="text-sm text-slate-700">
+                  <p className="text-sm text-ink-muted">
                     Nenhuma instância cadastrada ainda.
                   </p>
                 ) : (
@@ -693,7 +693,7 @@ export function ManhiaBotDashboard({
                       <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
                         <div className="space-y-2">
                           <div className="flex flex-wrap items-center gap-2">
-                            <h2 className="text-lg font-semibold text-slate-900">
+                            <h2 className="text-lg font-semibold text-ink">
                               {instance.name}
                             </h2>
                             <Badge className={getStatusClass(instance.status)}>
@@ -701,25 +701,25 @@ export function ManhiaBotDashboard({
                             </Badge>
                           </div>
                           {getStatusInfo(instance.status).hint && (
-                            <p className="text-sm text-slate-600">
+                            <p className="text-sm text-ink-muted">
                               {getStatusInfo(instance.status).hint}
                             </p>
                           )}
-                          <p className="text-sm text-slate-700">
+                          <p className="text-sm text-ink-muted">
                             ID: <span className="font-mono text-xs">{instance.id}</span>
                           </p>
                           {instance.phoneNumber && (
-                            <p className="text-sm text-slate-700">
+                            <p className="text-sm text-ink-muted">
                               Número: {instance.phoneNumber}
                             </p>
                           )}
                           {instance.webhookUrl && (
-                            <p className="break-all text-sm text-slate-700">
+                            <p className="break-all text-sm text-ink-muted">
                               Webhook: {instance.webhookUrl}
                             </p>
                           )}
                           {instance.lastConnectedAt && (
-                            <p className="text-xs text-slate-600">
+                            <p className="text-xs text-ink-muted">
                               Última conexão:{" "}
                               {new Date(instance.lastConnectedAt).toLocaleString("pt-BR")}
                             </p>
@@ -766,7 +766,7 @@ export function ManhiaBotDashboard({
                             variant="outline"
                             disabled={actingInstanceId === instance.id || !botConfigured}
                             onClick={() => void handleInstanceAction(instance.id, "logout")}
-                            className="rounded-full border-amber-300 text-amber-700 hover:bg-amber-50"
+                            className="rounded-full border-amber-300 text-notice-ink hover:bg-notice/40"
                           >
                             <LogOut className="mr-2 h-4 w-4" />
                             Desconectar WhatsApp
@@ -776,7 +776,7 @@ export function ManhiaBotDashboard({
                             variant="outline"
                             disabled={actingInstanceId === instance.id || !botConfigured}
                             onClick={() => void handleInstanceAction(instance.id, "delete")}
-                            className="rounded-full border-red-200 text-red-600 hover:bg-red-50 hover:text-red-700"
+                            className="rounded-full border-closed/30 text-closed hover:bg-closed-soft hover:text-closed"
                           >
                             <Trash2 className="mr-2 h-4 w-4" />
                             Excluir
@@ -791,7 +791,7 @@ export function ManhiaBotDashboard({
           </section>
 
           <section className="space-y-6">
-            <Card className="border-pink-200 bg-white/95 shadow-lg shadow-pink-100/40">
+            <Card className="border-pink-200 bg-white shadow-pink-100/40">
               <CardHeader>
                 <CardTitle className="text-pink-800">CRUD visual de fluxos</CardTitle>
               </CardHeader>
@@ -799,7 +799,7 @@ export function ManhiaBotDashboard({
                 <form className="space-y-4" onSubmit={handleSaveFlow}>
                   <div className="grid gap-4 md:grid-cols-2">
                     <div className="space-y-2">
-                      <label className="text-sm font-medium text-slate-700">
+                      <label className="text-sm font-medium text-ink-muted">
                         Nome do fluxo
                       </label>
                       <Input
@@ -815,7 +815,7 @@ export function ManhiaBotDashboard({
                       />
                     </div>
                     <div className="space-y-2">
-                      <label className="text-sm font-medium text-slate-700">
+                      <label className="text-sm font-medium text-ink-muted">
                         Instancia
                       </label>
                       <Select
@@ -827,7 +827,7 @@ export function ManhiaBotDashboard({
                           }))
                         }
                       >
-                        <SelectTrigger className="h-9 w-full border-pink-100 bg-white text-sm text-slate-700">
+                        <SelectTrigger className="h-9 w-full border-pink-100 bg-white text-sm text-ink-muted">
                           <SelectValue placeholder="Todas / global" />
                         </SelectTrigger>
                         <SelectContent>
@@ -843,7 +843,7 @@ export function ManhiaBotDashboard({
                   </div>
 
                   <div className="space-y-2">
-                    <label className="text-sm font-medium text-slate-700">
+                    <label className="text-sm font-medium text-ink-muted">
                       Descrição
                     </label>
                     <Input
@@ -861,7 +861,7 @@ export function ManhiaBotDashboard({
 
                   <div className="grid gap-4 md:grid-cols-[1fr_160px]">
                     <div className="space-y-2">
-                      <label className="text-sm font-medium text-slate-700">
+                      <label className="text-sm font-medium text-ink-muted">
                         Gatilho
                       </label>
                       <Input
@@ -877,7 +877,7 @@ export function ManhiaBotDashboard({
                       />
                     </div>
                     <div className="space-y-2">
-                      <label className="text-sm font-medium text-slate-700">
+                      <label className="text-sm font-medium text-ink-muted">
                         Prioridade
                       </label>
                       <Input
@@ -896,7 +896,7 @@ export function ManhiaBotDashboard({
                   </div>
 
                   <div className="space-y-2">
-                    <label className="text-sm font-medium text-slate-700">
+                    <label className="text-sm font-medium text-ink-muted">
                       Resposta
                     </label>
                     <Textarea
@@ -912,7 +912,7 @@ export function ManhiaBotDashboard({
                     />
                   </div>
 
-                  <label className="flex items-center gap-3 rounded-2xl border border-pink-100 bg-pink-50/70 px-4 py-3 text-sm text-slate-600">
+                  <label className="flex items-center gap-3 rounded-2xl border border-pink-100 bg-pink-50/70 px-4 py-3 text-sm text-ink-muted">
                     <input
                       type="checkbox"
                       checked={flowForm.ativo}
@@ -959,13 +959,13 @@ export function ManhiaBotDashboard({
               </CardContent>
             </Card>
 
-            <Card className="border-pink-200 bg-white/95 shadow-lg shadow-pink-100/40">
+            <Card className="border-pink-200 bg-white shadow-pink-100/40">
               <CardHeader>
                 <CardTitle className="text-pink-800">Fluxos cadastrados</CardTitle>
               </CardHeader>
               <CardContent className="space-y-4">
                 {flows.length === 0 ? (
-                  <p className="text-sm text-slate-700">
+                  <p className="text-sm text-ink-muted">
                     Nenhum fluxo cadastrado ainda.
                   </p>
                 ) : (
@@ -978,14 +978,14 @@ export function ManhiaBotDashboard({
                         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                           <div className="space-y-2">
                             <div className="flex flex-wrap items-center gap-2">
-                              <h3 className="text-lg font-semibold text-slate-900">
+                              <h3 className="text-lg font-semibold text-ink">
                                 {flow.nome}
                               </h3>
                               <Badge
                                 className={
                                   flow.ativo
-                                    ? "border border-emerald-200 bg-emerald-50 text-emerald-700"
-                                    : "border border-slate-200 bg-slate-100 text-slate-600"
+                                    ? "border border-open/30 bg-open-soft text-open"
+                                    : "border border-border bg-brand-soft text-ink-muted"
                                 }
                               >
                                 {flow.ativo ? "Ativo" : "Pausado"}
@@ -995,10 +995,10 @@ export function ManhiaBotDashboard({
                               </Badge>
                             </div>
                             {flow.descricao && (
-                              <p className="text-sm text-slate-700">{flow.descricao}</p>
+                              <p className="text-sm text-ink-muted">{flow.descricao}</p>
                             )}
                           </div>
-                          <div className="text-xs text-slate-600">
+                          <div className="text-xs text-ink-muted">
                             {flow.instanceId ? `Instância ${flow.instanceId}` : "Global"}
                           </div>
                         </div>
@@ -1010,7 +1010,7 @@ export function ManhiaBotDashboard({
                             <p className="text-xs uppercase tracking-[0.2em] text-pink-500">
                               Gatilho
                             </p>
-                            <p className="mt-2 whitespace-pre-wrap text-sm text-slate-700">
+                            <p className="mt-2 whitespace-pre-wrap text-sm text-ink-muted">
                               {flow.gatilho}
                             </p>
                           </div>
@@ -1018,7 +1018,7 @@ export function ManhiaBotDashboard({
                             <p className="text-xs uppercase tracking-[0.2em] text-pink-500">
                               Resposta
                             </p>
-                            <p className="mt-2 whitespace-pre-wrap text-sm text-slate-700">
+                            <p className="mt-2 whitespace-pre-wrap text-sm text-ink-muted">
                               {flow.resposta}
                             </p>
                           </div>
@@ -1039,7 +1039,7 @@ export function ManhiaBotDashboard({
                             variant="outline"
                             disabled={deletingFlowId === flow.id}
                             onClick={() => void handleDeleteFlow(flow.id)}
-                            className="rounded-full border-red-200 text-red-600 hover:bg-red-50 hover:text-red-700"
+                            className="rounded-full border-closed/30 text-closed hover:bg-closed-soft hover:text-closed"
                           >
                             <Trash2 className="mr-2 h-4 w-4" />
                             {deletingFlowId === flow.id ? "Excluindo..." : "Excluir"}
@@ -1077,7 +1077,7 @@ export function ManhiaBotDashboard({
             {qrStatus === "loading" && !qrDataUrl ? (
               <div className="flex min-h-80 flex-col items-center justify-center gap-3 rounded-3xl border border-pink-100 bg-pink-50/70">
                 <LoaderCircle className="h-8 w-8 animate-spin text-pink-500" />
-                <p className="text-sm text-slate-700">Buscando QR...</p>
+                <p className="text-sm text-ink-muted">Buscando QR...</p>
               </div>
             ) : qrDataUrl ? (
               <div className="space-y-4">
@@ -1090,14 +1090,14 @@ export function ManhiaBotDashboard({
                     className="object-contain p-4"
                   />
                 </div>
-                <p className="text-center text-sm text-slate-700">
+                <p className="text-center text-sm text-ink-muted">
                   Escaneie com o WhatsApp e mantenha esta janela aberta até a conexão abrir.
                 </p>
               </div>
             ) : (
-              <div className="flex min-h-80 flex-col items-center justify-center gap-3 rounded-3xl border border-amber-200 bg-amber-50/70 px-6 text-center">
+              <div className="flex min-h-80 flex-col items-center justify-center gap-3 rounded-3xl border border-notice bg-notice/40/70 px-6 text-center">
                 <Bot className="h-8 w-8 text-amber-600" />
-                <p className="text-sm text-amber-700">
+                <p className="text-sm text-notice-ink">
                   O QR ainda não foi disponibilizado por essa instância. Inicie a
                   conexão e tente novamente.
                 </p>

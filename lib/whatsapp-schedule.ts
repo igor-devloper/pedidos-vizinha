@@ -8,9 +8,12 @@ import { validateDeliveryDate } from "@/lib/pedidos";
 import {
   BUSINESS_RULES,
   DEFAULT_OPERATION_SCHEDULE,
+  getScheduleForDate,
+  groupOverrideRanges,
   getScheduleForWeekday,
   normalizeOperationSchedule,
   type BusinessScheduleByWeekday,
+  type OperationSchedule,
 } from "@/lib/site-config";
 
 // O Brasil não tem horário de verão desde 2019: o fuso da loja é fixo em UTC-3.
@@ -84,6 +87,24 @@ export function describeWeeklyHours(operationSchedule: unknown = DEFAULT_OPERATI
   });
 }
 
+/** Datas especiais cadastradas no painel (de hoje em diante), em frases prontas para o bot repetir. */
+export function describeSpecialDates(schedule: OperationSchedule, now: Date) {
+  const todayKey = getBusinessDateKey(now);
+  const label = (dateKey: string) => {
+    const [year, month, day] = dateKey.split("-").map(Number);
+    const weekday = WEEKDAY_NAMES[getBusinessWeekday(localDate(year, month, day, 12))];
+    return `${capitalize(weekday)} (${String(day).padStart(2, "0")}/${String(month).padStart(2, "0")})`;
+  };
+  const upcoming = Object.entries(schedule.overrides ?? {}).filter(([dateKey]) => dateKey >= todayKey);
+  return groupOverrideRanges(upcoming)
+    .slice(0, 12)
+    .map(({ from, to, entry }) => {
+      const hours = entry.isOpen ? `das ${formatHour(entry.openHour)} às ${formatHour(entry.closeHour)}` : "fechado";
+      const when = from === to ? label(from) : `De ${label(from)} a ${label(to)}, todos os dias`;
+      return `${when}: ${hours}${entry.note ? ` — ${entry.note}` : ""}`;
+    });
+}
+
 /** Menor horário válido de encomenda, procurando nos próximos dias. */
 export function findEarliestSlot(
   now: Date,
@@ -97,10 +118,10 @@ export function findEarliestSlot(
 
   for (let offset = 0; offset <= searchDays; offset += 1) {
     const base = localDate(today.year, today.month, today.day + offset);
-    const day = getScheduleForWeekday(schedule, getBusinessWeekday(base));
+    const parts = getBusinessTimeParts(base);
+    const day = getScheduleForDate(schedule, getBusinessDateKey(base), getBusinessWeekday(base));
     if (!day) continue;
 
-    const parts = getBusinessTimeParts(base);
     const opens = localDate(parts.year, parts.month, parts.day, day.openHour).getTime();
     const closes = localDate(parts.year, parts.month, parts.day, day.closeHour).getTime();
     const candidate = Math.max(opens, Math.ceil(earliest / slotMs) * slotMs);
@@ -130,7 +151,7 @@ export function getNextOpenDays(
     const key = getBusinessDateKey(slot);
     if (!seen.has(key)) {
       seen.add(key);
-      const day = getScheduleForWeekday(schedule, getBusinessWeekday(slot))!;
+      const day = getScheduleForDate(schedule, key, getBusinessWeekday(slot))!;
       results.push(
         `${capitalize(WEEKDAY_NAMES[getBusinessWeekday(slot)])} (${formatDayMonth(slot)}), das ${formatHour(day.openHour)} às ${formatHour(day.closeHour)}`,
       );
@@ -154,7 +175,7 @@ export function buildStoreInfo({
   const schedule = normalizeOperationSchedule(operationSchedule);
   const status = getBusinessHoursStatus(now, schedule);
   const weekday = getBusinessWeekday(now);
-  const today = getScheduleForWeekday(schedule, weekday);
+  const today = getScheduleForDate(schedule, getBusinessDateKey(now), weekday);
   // Loja fechada pelo painel não recebe encomenda para HOJE: as sugestões começam amanhã.
   const parts = getBusinessTimeParts(now);
   const reference = storeOpenManually
@@ -169,6 +190,7 @@ export function buildStoreInfo({
     closedByOwner: !storeOpenManually,
     todayHours: today ? `das ${formatHour(today.openHour)} às ${formatHour(today.closeHour)}` : "fechado hoje",
     weeklyHours: describeWeeklyHours(schedule).map((day) => day.text),
+    specialDates: describeSpecialDates(schedule, now),
     minimumLeadHours,
     slotMinutes: BUSINESS_RULES.slotMinutes,
     earliestOrderTime: earliest ? earliest.toISOString() : null,
@@ -207,7 +229,7 @@ export function checkSchedule(scheduledAt: Date, input: ScheduleInput = {}): Sch
   } catch (error) {
     const message = error instanceof Error ? error.message : "Horário inválido.";
     const weekday = getBusinessWeekday(scheduledAt);
-    const day = getScheduleForWeekday(schedule, weekday);
+    const day = getScheduleForDate(schedule, getBusinessDateKey(scheduledAt), weekday);
     const earliest = findEarliestSlot(now, minimumLeadHours, schedule);
     const options = suggestions();
 

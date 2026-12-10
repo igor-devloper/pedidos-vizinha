@@ -20,6 +20,7 @@ import {
   weekdayOf,
   type LocalDate,
 } from "./dates.js";
+import { filterAvailableFlavors } from "../flavor-availability.js";
 import { checkDeliveryArea, deliveryFeesFrom, LOCAL_DELIVERY_FEES } from "./delivery-area.js";
 import { stripAccents } from "./name-matching.js";
 import type { SiteApi, StoreInfo } from "./site-api.js";
@@ -103,8 +104,12 @@ export function buildMenuMessage(products: AgentProduct[], business: ToolDeps["b
     if (usesUnits(product)) lines.push(`Mínimo: ${lotSize(product)} unidades (a partir disso, a quantidade que quiser)`);
     const rule = describeRule(product);
     if (rule) lines.push(rule);
-    if (product.precisaSelecaoDeTipos && product.saboresSugeridos.length && String(product.categoria) !== "COMBO") {
-      lines.push(`Sabores: ${product.saboresSugeridos.join(", ")}`);
+    if (String(product.categoria) === "COMBO" && product.saboresIndisponiveis?.length) {
+      lines.push(`Indisponível hoje (acabou: ${product.saboresIndisponiveis.join(", ")})`);
+    } else if (product.precisaSelecaoDeTipos && product.saboresSugeridos.length && String(product.categoria) !== "COMBO") {
+      const available = filterAvailableFlavors(product.saboresSugeridos, product.saboresIndisponiveis ?? []);
+      if (available.length) lines.push(`Sabores: ${available.join(", ")}`);
+      if (product.saboresIndisponiveis?.length) lines.push(`Hoje não temos: ${product.saboresIndisponiveis.join(", ")}`);
     }
     return lines.join("\n");
   });
@@ -331,7 +336,8 @@ async function viewMenu(deps: ToolDeps): Promise<ToolResult> {
         vendidoPor: usesUnits(product) ? `unidades (preço para ${product.totalUnidades} un, proporcional acima do mínimo)` : "pacote fechado",
         minimoDeUnidades: usesUnits(product) ? lotSize(product) : product.totalUnidades,
         regraDeSabores: describeRule(product) || "sem escolha de sabores",
-        sabores: String(product.categoria) === "COMBO" ? [] : product.saboresSugeridos,
+        sabores: String(product.categoria) === "COMBO" ? [] : filterAvailableFlavors(product.saboresSugeridos, product.saboresIndisponiveis ?? []),
+        esgotadosHoje: product.saboresIndisponiveis?.length ? product.saboresIndisponiveis : undefined,
         composicaoDoCombo: String(product.categoria) === "COMBO" ? product.comboItens : undefined,
         aceitaPagar50PorCento: product.permitePagamentoParcial,
         antecedenciaMinimaHoras: product.antecedenciaMinimaHoras ?? "regra da loja",
@@ -351,10 +357,11 @@ async function viewHours(deps: ToolDeps): Promise<ToolResult> {
     lojaFechadaPeloPainel: info.closedByOwner,
     horarioDeHoje: info.todayHours,
     horariosDaSemana: info.weeklyHours,
+    datasEspeciais: info.specialDates?.length ? info.specialDates : undefined,
     antecedenciaMinimaHoras: info.minimumLeadHours,
     proximosDiasDisponiveis: info.nextOpenDays,
     observacao:
-      "A lista de próximos dias é só uma SUGESTÃO e é parcial: qualquer dia de funcionamento mais adiante também está disponível. Para saber se uma data específica está disponível, use verificar_data_hora; nunca diga que uma data está indisponível sem consultar.",
+      "Só existe horário especial, feriado ou dia diferente se estiver em datasEspeciais; fora isso vale horariosDaSemana. Não invente. A lista de próximos dias é só uma SUGESTÃO e é parcial: qualquer dia de funcionamento mais adiante também está disponível. Para saber se uma data específica está disponível, use verificar_data_hora; nunca diga que uma data está indisponível sem consultar.",
     aceitaEncomendaParaOutroDia: info.acceptsOrdersForFutureDates,
     enderecoDeRetirada: [deps.business.pickupAddress, deps.business.pickupReference].filter(Boolean).join(" — "),
   };

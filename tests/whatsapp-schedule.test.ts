@@ -74,3 +74,46 @@ test("informações da loja e horário da semana", () => {
   assert.equal(info.weeklyHours.length, 7);
   assert.equal(describeWeeklyHours()[0].text, "segunda-feira: fechado");
 });
+
+test("data especial fechada vale no lugar do dia da semana", () => {
+  // 2026-10-20 é terça (normalmente aberta 10h-17h).
+  const withOverride = normalizeOperationSchedule({ overrides: { "2026-10-20": { isOpen: false, openHour: 10, closeHour: 17, note: "Folga" } } });
+  const result = checkSchedule(at("2026-10-20T11:00:00"), { now: NOW, operationSchedule: withOverride });
+  assert.equal(result.ok, false);
+  assert.deepEqual(checkSchedule(at("2026-10-21T11:00:00"), { now: NOW, operationSchedule: withOverride }), { ok: true });
+});
+
+test("data especial pode abrir um dia que normalmente é fechado e muda o horário", () => {
+  // 2026-10-19 é segunda (fechada); 2026-10-21 é quarta (10h-17h).
+  const withOverride = normalizeOperationSchedule({
+    overrides: {
+      "2026-10-19": { isOpen: true, openHour: 9, closeHour: 12 },
+      "2026-10-21": { isOpen: true, openHour: 10, closeHour: 20 },
+    },
+  });
+  assert.deepEqual(checkSchedule(at("2026-10-19T10:00:00"), { now: NOW, operationSchedule: withOverride }), { ok: true });
+  assert.equal(checkSchedule(at("2026-10-19T13:00:00"), { now: NOW, operationSchedule: withOverride }).ok, false);
+  assert.deepEqual(checkSchedule(at("2026-10-21T19:00:00"), { now: NOW, operationSchedule: withOverride }), { ok: true });
+});
+
+test("a loja informa as datas especiais para o bot", () => {
+  const withOverride = normalizeOperationSchedule({ overrides: { "2026-12-24": { isOpen: true, openHour: 10, closeHour: 14, note: "Véspera de Natal" } } });
+  const info = buildStoreInfo({ now: NOW, operationSchedule: withOverride });
+  assert.equal(info.specialDates.length, 1);
+  assert.match(info.specialDates[0], /24\/12.*10h às 14h.*Véspera de Natal/);
+});
+
+test("expandDateRange lista os dias do intervalo e recusa intervalo inválido", async () => {
+  const { expandDateRange, groupOverrideRanges } = await import("../lib/site-config");
+  assert.deepEqual(expandDateRange("2026-12-30", "2027-01-02"), ["2026-12-30", "2026-12-31", "2027-01-01", "2027-01-02"]);
+  assert.deepEqual(expandDateRange("2026-12-24", "2026-12-24"), ["2026-12-24"]);
+  assert.deepEqual(expandDateRange("2026-12-25", "2026-12-24"), []);
+  assert.deepEqual(expandDateRange("2026-01-01", "2026-12-31"), []);
+
+  const closed = { isOpen: false, openHour: 10, closeHour: 17 };
+  const groups = groupOverrideRanges([
+    ["2026-12-26", closed], ["2026-12-24", closed], ["2026-12-25", closed],
+    ["2026-12-28", closed], ["2026-12-29", { ...closed, note: "Férias" }],
+  ]);
+  assert.deepEqual(groups.map((g) => [g.from, g.to]), [["2026-12-24", "2026-12-26"], ["2026-12-28", "2026-12-28"], ["2026-12-29", "2026-12-29"]]);
+});

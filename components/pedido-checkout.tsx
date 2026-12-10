@@ -34,7 +34,7 @@ import { calculatePaymentAmounts, formatCurrency } from "@/lib/pedidos";
 import { type ComboItem, PRODUCT_CATEGORY_LABEL, type ProductCategory } from "@/lib/produtos";
 import {
   BUSINESS_RULES,
-  getScheduleForWeekday,
+  getScheduleForDate,
   type BusinessScheduleByWeekday,
 } from "@/lib/site-config";
 import type { StoreSiteTheme } from "@/lib/site-theme";
@@ -178,7 +178,7 @@ function getTimeSlots(
 
   const selectedDate = new Date(`${dateValue}T12:00:00`);
   const weekday = selectedDate.getDay();
-  const schedule = getScheduleForWeekday(operationSchedule, weekday);
+  const schedule = getScheduleForDate(operationSchedule, dateValue, weekday);
 
   if (!schedule) {
     return [] as string[];

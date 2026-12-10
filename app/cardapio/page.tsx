@@ -4,12 +4,13 @@ import type { CSSProperties } from "react";
 import type { Metadata } from "next";
 
 import { AddToCartControls, FloatingCart } from "@/components/cart-ui";
-import { getFullStoreStatus } from "@/lib/business-hours";
+import { getFullStoreStatus, getUnavailableFlavors } from "@/lib/business-hours";
 import { prisma } from "@/lib/db";
 import { formatCurrency } from "@/lib/pedidos";
 import { productImageUrl } from "@/lib/product-image";
 import { getProdutoComboItens, shortProductDescription } from "@/lib/produtos";
 import type { CartAudience } from "@/lib/cart";
+import { comboMissingFlavors, filterAvailableFlavors, isFlavorUnavailable } from "@/lib/flavor-availability";
 import { normalizeSaboresList } from "@/lib/sabores";
 import { buildStoreNotice } from "@/lib/store-notice";
 import { describeWeeklyHours } from "@/lib/whatsapp-schedule";
@@ -33,13 +34,20 @@ async function getProdutos(audience: CartAudience = "VIZINHA") {
       include: { productType: true },
     });
 
-    return produtos.map((produto) => ({
-      ...produto,
-      imagemUrl: productImageUrl(produto),
-      preco: audience === "CONFEITEIRA" ? Number(produto.precoConfeiteira) : Number(produto.preco),
-      comboItens: getProdutoComboItens(produto as { comboItens?: unknown }),
-      sabores: normalizeSaboresList(produto.saboresSugeridos),
-    }));
+    const unavailable = await getUnavailableFlavors();
+
+    return produtos.map((produto) => {
+      const todos = normalizeSaboresList(produto.saboresSugeridos);
+      return {
+        ...produto,
+        imagemUrl: productImageUrl(produto),
+        preco: audience === "CONFEITEIRA" ? Number(produto.precoConfeiteira) : Number(produto.preco),
+        comboItens: getProdutoComboItens(produto as { comboItens?: unknown }),
+        sabores: filterAvailableFlavors(todos, unavailable),
+        saboresEsgotados: todos.filter((nome) => isFlavorUnavailable(nome, unavailable)),
+        comboSemItem: comboMissingFlavors(produto, unavailable),
+      };
+    });
   } catch (error) {
     console.error("GET produtos cardapio page error", error);
     return [];
@@ -170,6 +178,12 @@ function ProductCard({
             {produto.sabores.join(", ")}.
           </p>
         ) : null}
+        {produto.precisaSelecaoDeTipos && !isCombo && produto.saboresEsgotados.length > 0 ? (
+          <p className="text-base text-ink-muted">
+            <strong>Hoje não temos: </strong>
+            {produto.saboresEsgotados.join(", ")}.
+          </p>
+        ) : null}
 
         <AddToCartControls
           productId={produto.id}
@@ -178,6 +192,7 @@ function ProductCard({
           audience={audience}
           minimumQuantity={minimum}
           usesMinimumQuantity={usesMinimum}
+          soldOutNote={produto.comboSemItem.length > 0 ? `Hoje não temos ${produto.comboSemItem.join(", ")}, então este combo está indisponível.` : undefined}
         />
 
         <Link

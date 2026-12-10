@@ -3,6 +3,7 @@
 // e marcações internas copiadas do histórico para a resposta.
 
 import { describeRule, finalUnitPrice, lotSize, usesUnits, type AgentProduct } from "./cart.js";
+import { filterAvailableFlavors, joinNames } from "../flavor-availability.js";
 import { checkDeliveryArea, type DeliveryAreaFee } from "./delivery-area.js";
 import { stripAccents } from "./name-matching.js";
 
@@ -20,8 +21,13 @@ function productFact(product: AgentProduct) {
     : [`${price} o pacote com ${product.totalUnidades} unidades`];
   const rule = describeRule(product);
   if (rule) parts.push(rule);
-  if (product.precisaSelecaoDeTipos && String(product.categoria) !== "COMBO" && product.saboresSugeridos.length) {
-    parts.push(`sabores: ${product.saboresSugeridos.join(", ")}`);
+  const soldOut = product.saboresIndisponiveis ?? [];
+  if (String(product.categoria) === "COMBO" && soldOut.length) {
+    parts.push(`INDISPONÍVEL HOJE (acabou: ${joinNames(soldOut)}); não anote este combo`);
+  } else if (product.precisaSelecaoDeTipos && String(product.categoria) !== "COMBO" && product.saboresSugeridos.length) {
+    const available = filterAvailableFlavors(product.saboresSugeridos, soldOut);
+    parts.push(`sabores de hoje: ${available.length ? available.join(", ") : "nenhum"}`);
+    if (soldOut.length) parts.push(`ACABOU HOJE (não anote, não ofereça): ${joinNames(soldOut)}`);
   }
   parts.push(product.permitePagamentoParcial ? "aceita pagar 50% ou 100%" : "só pagamento de 100%");
   return `- ${product.nome}: ${parts.join(" | ")}`;
@@ -41,9 +47,16 @@ export function buildFacts(options: {
     return `- ${feeText(area.fee)}: ${names.join(", ")}`;
   });
 
+  const promotions = options.products.filter((product) => product.emPromocao && Number(product.descontoPercentual) > 0);
+
   return [
     "CARDÁPIO (preços e regras atuais)",
     ...options.products.map(productFact),
+    "",
+    "PROMOÇÕES",
+    ...(promotions.length
+      ? promotions.map((product) => `- ${product.nome}: ${money(finalUnitPrice(product))} (de ${money(Number(product.preco))})`)
+      : ["- Nenhuma promoção, desconto, brinde, cupom ou oferta especial ativa. NÃO existe nada disso; nunca ofereça nem mencione."]),
     "",
     "ENTREGA (somente em Cabedelo, nestes bairros)",
     ...delivery,
@@ -92,4 +105,29 @@ export function sanitizeReply(reply: string) {
     .replace(/[ \t]+\n/g, "\n")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
+}
+
+// --- Travas contra invenção de ofertas e de horários especiais -----------------------------------------------------
+// Caso real: o cliente perguntou do dia 31 e o bot falou em "oferta especial" que ninguém cadastrou.
+
+const OFFER_TERMS = /\b(ofertas?|promo[cç][aã]o|promo[cç][oõ]es|promocional|descontos?|brindes?|cortesias?|cupom|cupons|black friday|liquida[cç][aã]o|(pre[cç]o|condi[cç][aã]o|pacote|combo|oferta|valor) especial|de gra[çc]a|bonus|b[oô]nus)\b/i;
+const SCHEDULE_TERMS = /\b(hor[aá]rio|funcionamento|expediente|atendimento) (especial|diferenciado|diferente|reduzido|estendido|de feriado)|\b(feriado|v[eé]spera|r[eé]veillon|ano novo|plant[aã]o)\b/i;
+const DENIAL = /\b(n[aã]o|nenhum|nenhuma|sem|nunca)\b/i;
+
+function sentences(text: string) {
+  return text.split(/(?<=[.!?])\s+|\n+/).map((part) => part.trim()).filter(Boolean);
+}
+
+/**
+ * Frases da resposta que afirmam promoção/oferta/desconto sem existir uma ativa no cardápio, ou horário
+ * especial/feriado sem data especial cadastrada no painel. Frases que negam ("não temos promoção") passam.
+ */
+export function findInventedClaims(reply: string, context: { hasPromotion: boolean; hasSpecialDates: boolean }) {
+  const invented: string[] = [];
+  for (const sentence of sentences(reply)) {
+    if (DENIAL.test(sentence)) continue;
+    if (!context.hasPromotion && OFFER_TERMS.test(sentence)) invented.push(sentence);
+    else if (!context.hasSpecialDates && SCHEDULE_TERMS.test(sentence)) invented.push(sentence);
+  }
+  return invented;
 }

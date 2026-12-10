@@ -421,6 +421,8 @@ model StoreSettings {
   siteTheme                  String   @default("PADRAO")
   featuredProductId          String?
   motorcycleCourierPhone     String?
+  /// Sabores que acabaram hoje (grade do painel). Some do site e o bot avisa que acabou.
+  unavailableFlavors         String[] @default([])
   updatedAt                  DateTime @updatedAt
 }
 

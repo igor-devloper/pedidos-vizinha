@@ -24,7 +24,7 @@ import {
 import { calculatePaymentAmounts, formatCurrency } from "@/lib/pedidos";
 import {
   BUSINESS_RULES,
-  getScheduleForWeekday,
+  getScheduleForDate,
   SUPPORTED_PAYMENT_METHODS,
   type BusinessScheduleByWeekday,
 } from "@/lib/site-config";
@@ -56,6 +56,8 @@ type CartItem = {
   comboItens: Array<{ nome: string; quantidade: number }>;
   selectedItems: SelectedItem[];
   precisaSelecaoDeTipos: boolean;
+  /** Sabores do pedido que acabaram depois de entrarem no carrinho. */
+  soldOutFlavors?: string[];
 };
 
 type CartData = {
@@ -154,6 +156,15 @@ let notifyCartChanged: (() => void) | null = null;
 
 const OPEN_CART_EVENT = "vizinha:open-cart";
 const CART_COUNT_EVENT = "vizinha:cart-count";
+// Campo que recebe o foco em cada pergunta do celular (perguntas sem campo de texto ficam fora).
+const SCREEN_FIELD_IDS: Record<string, string> = {
+  nome: "cart-customer-name",
+  whats: "cart-customer-phone",
+  email: "cart-customer-email",
+  endereco: "cart-delivery-address",
+  referencia: "cart-delivery-reference",
+};
+const askLabel = "block text-2xl font-extrabold leading-tight text-[var(--cart-dark)] md:text-lg md:font-bold";
 
 /** Botão "Meu pedido (n)" do cabeçalho do site: abre o carrinho da página (ou leva ao cardápio). */
 export function CartHeaderButton() {
@@ -256,7 +267,7 @@ function getTimeSlots(
 
   const selectedDate = new Date(`${dateValue}T12:00:00`);
   const weekday = selectedDate.getDay();
-  const schedule = getScheduleForWeekday(operationSchedule, weekday);
+  const schedule = getScheduleForDate(operationSchedule, dateValue, weekday);
 
   if (!schedule) return [] as string[];
 
@@ -330,6 +341,7 @@ export function AddToCartControls({
   minimumQuantity,
   usesMinimumQuantity = false,
   audience = "VIZINHA",
+  soldOutNote,
 }: {
   productId: string;
   productName: string;
@@ -337,6 +349,8 @@ export function AddToCartControls({
   minimumQuantity?: number | null;
   usesMinimumQuantity?: boolean;
   audience?: CartAudience;
+  /** Quando preenchido, o produto não pode ser pedido hoje (ex.: item do combo acabou). */
+  soldOutNote?: string;
 }) {
   const requiredMinimum = usesMinimumQuantity ? Math.max(1, minimumQuantity || 1) : 1;
   const step = usesMinimumQuantity ? 10 : 1;
@@ -393,6 +407,17 @@ export function AddToCartControls({
       setLoading(false);
     }
   };
+
+  if (soldOutNote) {
+    return (
+      <p
+        style={getCartThemeStyle(siteTheme)}
+        className="mt-auto rounded-2xl border border-[var(--cart-border)] bg-[var(--cart-surface)] p-4 text-base font-semibold text-[var(--cart-dark)]"
+      >
+        {soldOutNote}
+      </p>
+    );
+  }
 
   return (
     <div style={getCartThemeStyle(siteTheme)} className="mt-auto flex flex-col gap-3">
@@ -509,7 +534,10 @@ export function FloatingCart({
   const [checkoutStep, setCheckoutStep] = useState<"FORM" | "REVIEW">("FORM");
   const [wizardStep, setWizardStep] = useState<1 | 2 | 3 | 4>(1);
   const [touched, setTouched] = useState(false);
+  // No celular, os passos 2 e 3 viram uma pergunta por tela (subStep = qual pergunta).
+  const [subStep, setSubStep] = useState(0);
   const stepHeadingRef = useRef<HTMLHeadingElement>(null);
+  const currentScreenRef = useRef<string | null>(null);
 
   // Liga o botão do cabeçalho ao carrinho desta página.
   useEffect(() => {
@@ -579,22 +607,28 @@ export function FloatingCart({
     window.dispatchEvent(new CustomEvent(CART_COUNT_EVENT, { detail: cart.itemCount }));
   }, [cart.itemCount]);
 
-  const goToStep = (step: 1 | 2 | 3 | 4) => {
+  const goToStep = (step: 1 | 2 | 3 | 4, sub = 0) => {
     setCheckoutStep("FORM");
     setWizardStep(step);
+    setSubStep(sub);
     setTouched(false);
     setActionError(null);
   };
 
-  // A cada passo: volta ao topo e leva o foco ao título, para leitores de tela anunciarem a mudança.
+  // A cada passo (e a cada pergunta, no celular): volta ao topo e leva o foco ao título,
+  // para leitores de tela anunciarem a mudança. Em perguntas de texto, o foco vai direto no campo.
   useEffect(() => {
     if (!open) return;
     const timer = window.setTimeout(() => {
       cartScrollRef.current?.scrollTo({ top: 0 });
-      stepHeadingRef.current?.focus({ preventScroll: true });
+      const field = !isDesktop && wizardStep >= 2 && wizardStep <= 3 && checkoutStep === "FORM"
+        ? document.getElementById(SCREEN_FIELD_IDS[currentScreenRef.current ?? ""] ?? "")
+        : null;
+      if (field instanceof HTMLElement) field.focus({ preventScroll: true });
+      else stepHeadingRef.current?.focus({ preventScroll: true });
     }, 60);
     return () => window.clearTimeout(timer);
-  }, [wizardStep, checkoutStep, open]);
+  }, [wizardStep, subStep, checkoutStep, open, isDesktop]);
 
   useEffect(() => { void preloadGoogleMaps().catch(() => undefined); }, []);
 
@@ -624,7 +658,7 @@ export function FloatingCart({
     };
     void preloadGoogleMaps().then(setup).catch(() => setActionError("Não foi possível carregar o Google Maps. Verifique sua conexão e tente novamente."));
     return () => { cancelled = true; };
-  }, [fulfillmentType]);
+  }, [fulfillmentType, wizardStep, subStep, isDesktop]);
 
   const loadCart = async () => {
     try {
@@ -755,6 +789,11 @@ export function FloatingCart({
   );
   const cartValidation = useMemo(() => {
     for (const item of cart.items) {
+      if (item.soldOutFlavors && item.soldOutFlavors.length > 0) {
+        return item.category === "COMBO"
+          ? `${item.name}: acabou ${item.soldOutFlavors.join(", ")} hoje. Retire este combo do pedido.`
+          : `${item.name}: ${item.soldOutFlavors.join(", ")} acabou hoje. Troque por outro sabor.`;
+      }
       if (item.usesMinimumQuantity && item.id in quantityDrafts) {
         const draft = Math.floor(Number(quantityDrafts[item.id]));
         if (!Number.isInteger(draft) || draft < item.minimumQuantity) {
@@ -953,8 +992,9 @@ export function FloatingCart({
   const CartRoot = isDesktop ? Dialog : Drawer;
   const CartContent = isDesktop ? DialogContent : DrawerContent;
   const selectedSchedule = deliveryDate
-    ? getScheduleForWeekday(
+    ? getScheduleForDate(
         businessStatus.operationSchedule,
+        deliveryDate,
         new Date(`${deliveryDate}T12:00:00`).getDay()
       )
     : null;
@@ -1007,21 +1047,81 @@ export function FloatingCart({
       selected ? "border-[var(--cart-accent)] bg-[var(--cart-surface)]" : "border-[var(--cart-border)]"
     );
 
-  const continueStep = () => {
-    if (currentStepError) {
+  // Perguntas de cada passo no celular. No desktop (null) tudo aparece junto, como antes.
+  const screensOf = (step: number): string[] | null =>
+    isDesktop
+      ? null
+      : step === 2
+        ? ["nome", "whats", "email"]
+        : step === 3
+          ? fulfillmentType === "DELIVERY"
+            ? ["como", "endereco", "referencia", "dia", "hora"]
+            : ["como", "dia", "hora"]
+          : null;
+  const stepScreens = screensOf(wizardStep);
+  const screen = stepScreens ? stepScreens[Math.min(subStep, stepScreens.length - 1)] : null;
+  currentScreenRef.current = screen;
+  const show = (id: string) => !stepScreens || screen === id;
+  const screenErrors: Record<string, string | null> = {
+    nome: !nameValid ? "Falta o seu nome." : null,
+    whats: !phoneValid ? "Falta o seu WhatsApp, com DDD." : null,
+    email: !emailValid ? "Falta um e-mail válido. Usamos só para o pagamento." : null,
+    como: null,
+    endereco: deliveryOutOfArea
+      ? `Não entregamos nesse endereço. Entregamos apenas ${DELIVERY_AREA_DESCRIPTION}. Escolha "Vou buscar" para retirar.`
+      : deliveryAddressMissing
+        ? "Falta escolher o endereço na lista de sugestões."
+        : null,
+    referencia: deliveryReferenceMissing ? "Falta o ponto de referência para o entregador." : null,
+    dia: selectedDateHasNoSchedule
+      ? "Não atendemos nesse dia. Escolha outro dia."
+      : storeClosedBlocksSelectedDate
+        ? "Hoje a loja não está recebendo pedidos. Escolha outro dia."
+        : null,
+    hora: !deliveryTimeIsValid ? "Falta escolher o horário." : null,
+  };
+  const screenError = screen ? screenErrors[screen] : null;
+  // No celular, o dia que já vem marcado pode não estar disponível (loja pausada hoje, por exemplo):
+  // ao chegar na pergunta do dia, já marca o primeiro dia que dá para escolher.
+  const firstUpcomingDay = upcomingDays[0];
+  const dayUnavailable = selectedDateHasNoSchedule || storeClosedBlocksSelectedDate;
+  useEffect(() => {
+    if (screen === "dia" && dayUnavailable && firstUpcomingDay) selectDeliveryDate(firstUpcomingDay);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [screen, dayUnavailable, firstUpcomingDay]);
+  const advanceOnEnter = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (event.key !== "Enter" || !stepScreens) return;
+    event.preventDefault();
+    continueStep();
+  };
+
+  function continueStep() {
+    const blocking = screenError ?? (stepScreens && screen && subStep < stepScreens.length - 1 ? null : currentStepError);
+    if (blocking) {
       setTouched(true);
-      setActionError(currentStepError);
+      setActionError(blocking);
       return;
     }
     setActionError(null);
     setTouched(false);
+    if (stepScreens && subStep < stepScreens.length - 1) {
+      setSubStep(subStep + 1);
+      return;
+    }
     if (wizardStep === 4) showReview();
     else goToStep((wizardStep + 1) as 1 | 2 | 3 | 4);
-  };
+  }
   const goBack = () => {
     if (inReview) goToStep(4);
-    else if (wizardStep > 1) goToStep((wizardStep - 1) as 1 | 2 | 3 | 4);
-    else setOpen(false);
+    else if (stepScreens && subStep > 0) {
+      setSubStep(subStep - 1);
+      setActionError(null);
+      setTouched(false);
+    } else if (wizardStep > 1) {
+      const previous = (wizardStep - 1) as 1 | 2 | 3 | 4;
+      const previousScreens = screensOf(previous);
+      goToStep(previous, previousScreens ? previousScreens.length - 1 : 0);
+    } else setOpen(false);
   };
 
   return (
@@ -1029,7 +1129,7 @@ export function FloatingCart({
       {!open && cart.itemCount > 0 ? (
         <div
           style={cartThemeStyle}
-          className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-300 bg-white px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 shadow-[0_-4px_20px_rgba(0,0,0,0.08)]"
+          data-bottom-bar className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-300 bg-white px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 shadow-[0_-4px_20px_rgba(0,0,0,0.08)]"
         >
           <div className="mx-auto flex max-w-3xl flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
             <p className="text-lg font-bold text-slate-900" aria-live="polite">
@@ -1084,7 +1184,7 @@ export function FloatingCart({
                   </DrawerTitle>
                 )}
                 {!checkoutSession && cart.items.length > 0 ? (
-                  <p className="mt-1 text-lg font-bold text-white">
+                  <p className="mt-1 text-lg font-bold text-white in-data-[keyboard=open]:hidden">
                     {inReview ? "Último passo" : `Passo ${wizardStep} de 4: ${stepTitles[wizardStep - 1]}`}
                   </p>
                 ) : null}
@@ -1104,7 +1204,7 @@ export function FloatingCart({
               )}
             </div>
             {!checkoutSession && cart.items.length > 0 ? (
-              <div className="flex gap-2" role="img" aria-label={inReview ? "Último passo" : `Passo ${wizardStep} de 4`}>
+              <div className="flex gap-2 in-data-[keyboard=open]:hidden" role="img" aria-label={inReview ? "Último passo" : `Passo ${wizardStep} de 4`}>
                 {[1, 2, 3, 4].map((n) => (
                   <span key={n} className={cn("h-2 flex-1 rounded-full", inReview || n <= wizardStep ? "bg-white" : "bg-white/35")} />
                 ))}
@@ -1384,37 +1484,46 @@ export function FloatingCart({
               </div>
             ) : wizardStep === 2 ? (
               <div className="mx-auto max-w-2xl space-y-5">
-                <h2 ref={stepHeadingRef} tabIndex={-1} className="text-2xl font-extrabold text-[var(--cart-dark)] outline-none md:text-xl">
+                <h2 ref={stepHeadingRef} tabIndex={-1} className={cn("text-2xl font-extrabold text-[var(--cart-dark)] outline-none md:text-xl", stepScreens && "sr-only")}>
                   Quem está fazendo o pedido?
                 </h2>
-                <div className="space-y-5 rounded-2xl border-2 border-[var(--cart-border)] bg-white p-4 sm:p-5">
-                  <div className="space-y-2">
-                    <label htmlFor="cart-customer-name" className="block text-lg font-bold text-[var(--cart-dark)]">Seu nome</label>
-                    <Input id="cart-customer-name" autoComplete="name" value={customerName} onChange={(event) => { setCustomerName(event.target.value); setActionError(null); }} aria-invalid={!nameValid && (touched || customerName.length > 0)} aria-describedby="erro-nome" className="h-14 text-lg" />
-                    {!nameValid && (touched || customerName.length > 0) ? <p id="erro-nome" role="alert" className="text-base font-bold text-[#7f1111]">Falta o seu nome.</p> : null}
-                  </div>
-                  <div className="space-y-2">
-                    <label htmlFor="cart-customer-phone" className="block text-lg font-bold text-[var(--cart-dark)]">Seu WhatsApp (com DDD)</label>
-                    <Input id="cart-customer-phone" type="tel" inputMode="tel" autoComplete="tel" value={customerPhone} onChange={(event) => { setCustomerPhone(formatWhatsAppInput(event.target.value)); setActionError(null); }} aria-invalid={!phoneValid && (touched || customerPhone.length > 0)} aria-describedby="dica-whats erro-whats" className="h-14 text-lg" />
-                    <p id="dica-whats" className="text-base text-[var(--cart-muted)]">Exemplo: (83) 99999-9999. Falamos com você por aqui para confirmar o pedido.</p>
-                    {!phoneValid && (touched || customerPhone.length > 0) ? <p id="erro-whats" role="alert" className="text-base font-bold text-[#7f1111]">Falta o número completo, com DDD.</p> : null}
-                  </div>
-                  <div className="space-y-2">
-                    <label htmlFor="cart-customer-email" className="block text-lg font-bold text-[var(--cart-dark)]">Seu e-mail</label>
-                    <Input id="cart-customer-email" type="email" inputMode="email" autoComplete="email" value={customerEmail} onChange={(event) => { setCustomerEmail(event.target.value); setActionError(null); }} aria-invalid={!emailValid && (touched || customerEmail.length > 0)} aria-describedby="dica-email erro-email" className="h-14 text-lg" />
-                    <p id="dica-email" className="text-base text-[var(--cart-muted)]">Usamos só para o pagamento. Exemplo: maria@email.com</p>
-                    {!emailValid && (touched || customerEmail.length > 0) ? <p id="erro-email" role="alert" className="text-base font-bold text-[#7f1111]">Falta um e-mail válido, com @.</p> : null}
-                  </div>
+                {stepScreens ? <p className="text-base font-bold text-[var(--cart-muted)]">Pergunta {subStep + 1} de {stepScreens.length}</p> : null}
+                <div className={cn("space-y-5", !stepScreens && "rounded-2xl border-2 border-[var(--cart-border)] bg-white p-4 sm:p-5")}>
+                  {show("nome") ? (
+                    <div className="space-y-3">
+                      <label htmlFor="cart-customer-name" className={askLabel}>{stepScreens ? "Qual é o seu nome?" : "Seu nome"}</label>
+                      <Input id="cart-customer-name" autoComplete="name" autoCapitalize="words" enterKeyHint="next" value={customerName} onKeyDown={advanceOnEnter} onChange={(event) => { setCustomerName(event.target.value); setActionError(null); }} aria-invalid={!nameValid && (touched || customerName.length > 0)} aria-describedby="erro-nome" className="h-14 text-lg" />
+                      {!nameValid && (touched || customerName.length > 0) ? <p id="erro-nome" role="alert" className="text-base font-bold text-[#7f1111]">Falta o seu nome.</p> : null}
+                    </div>
+                  ) : null}
+                  {show("whats") ? (
+                    <div className="space-y-3">
+                      <label htmlFor="cart-customer-phone" className={askLabel}>{stepScreens ? "Qual é o seu WhatsApp?" : "Seu WhatsApp (com DDD)"}</label>
+                      <Input id="cart-customer-phone" type="tel" inputMode="tel" autoComplete="tel" enterKeyHint="next" value={customerPhone} onKeyDown={advanceOnEnter} onChange={(event) => { setCustomerPhone(formatWhatsAppInput(event.target.value)); setActionError(null); }} aria-invalid={!phoneValid && (touched || customerPhone.length > 0)} aria-describedby="dica-whats erro-whats" className="h-14 text-lg" />
+                      <p id="dica-whats" className="text-base text-[var(--cart-muted)]">Com DDD. Exemplo: (83) 99999-9999. Falamos com você por aqui para confirmar o pedido.</p>
+                      {!phoneValid && (touched || customerPhone.length > 0) ? <p id="erro-whats" role="alert" className="text-base font-bold text-[#7f1111]">Falta o número completo, com DDD.</p> : null}
+                    </div>
+                  ) : null}
+                  {show("email") ? (
+                    <div className="space-y-3">
+                      <label htmlFor="cart-customer-email" className={askLabel}>{stepScreens ? "Qual é o seu e-mail?" : "Seu e-mail"}</label>
+                      <Input id="cart-customer-email" type="email" inputMode="email" autoComplete="email" autoCapitalize="none" enterKeyHint="next" value={customerEmail} onKeyDown={advanceOnEnter} onChange={(event) => { setCustomerEmail(event.target.value); setActionError(null); }} aria-invalid={!emailValid && (touched || customerEmail.length > 0)} aria-describedby="dica-email erro-email" className="h-14 text-lg" />
+                      <p id="dica-email" className="text-base text-[var(--cart-muted)]">Usamos só para o pagamento. Exemplo: maria@email.com</p>
+                      {!emailValid && (touched || customerEmail.length > 0) ? <p id="erro-email" role="alert" className="text-base font-bold text-[#7f1111]">Falta um e-mail válido, com @.</p> : null}
+                    </div>
+                  ) : null}
                 </div>
               </div>
             ) : wizardStep === 3 ? (
               <div className="mx-auto max-w-2xl space-y-5">
-                <h2 ref={stepHeadingRef} tabIndex={-1} className="text-2xl font-extrabold text-[var(--cart-dark)] outline-none md:text-xl">
+                <h2 ref={stepHeadingRef} tabIndex={-1} className={cn("text-2xl font-extrabold text-[var(--cart-dark)] outline-none md:text-xl", stepScreens && "sr-only")}>
                   Como e quando você quer receber?
                 </h2>
+                {stepScreens ? <p className="text-base font-bold text-[var(--cart-muted)]">Pergunta {subStep + 1} de {stepScreens.length}</p> : null}
 
+                {show("como") ? (
                 <fieldset className="space-y-3">
-                  <legend className="mb-1 text-lg font-bold text-[var(--cart-dark)]">Como você quer receber?</legend>
+                  <legend className={cn(askLabel, "mb-2")}>Como você quer receber?</legend>
                   <label className={radioCard(fulfillmentType === "PICKUP")}>
                     <input type="radio" name="recebimento" checked={fulfillmentType === "PICKUP"} onChange={() => { setFulfillmentType("PICKUP"); setActionError(null); }} className="mt-1 h-6 w-6 shrink-0 accent-[var(--cart-accent)]" />
                     <span><strong className="block">Vou buscar</strong><span className="text-base text-[var(--cart-muted)]">Retirada na Vizinha, sem custo.</span></span>
@@ -1424,12 +1533,14 @@ export function FloatingCart({
                     <span><strong className="block">Quero que entreguem</strong><span className="text-base text-[var(--cart-muted)]">Só {DELIVERY_AREA_DESCRIPTION}.</span></span>
                   </label>
                 </fieldset>
+                ) : null}
 
-                {fulfillmentType === "DELIVERY" ? (
-                  <div className="space-y-4 rounded-2xl border-2 border-[var(--cart-border)] bg-white p-4 sm:p-5">
-                    <div className="space-y-2">
-                      <label htmlFor="cart-delivery-address" className="block text-lg font-bold text-[var(--cart-dark)]">Endereço de entrega</label>
-                      <Input ref={addressInputRef} id="cart-delivery-address" autoComplete="off" defaultValue={deliveryAddress} onInput={() => { if (deliveryPlace.placeId) { setDeliveryPlace({ placeId: "", neighborhood: "", city: "", latitude: 0, longitude: 0 }); setDeliveryAddress(""); } }} aria-describedby="dica-endereco" className="h-14 text-lg" />
+                {fulfillmentType === "DELIVERY" && (show("endereco") || show("referencia")) ? (
+                  <div className={cn("space-y-4", !stepScreens && "rounded-2xl border-2 border-[var(--cart-border)] bg-white p-4 sm:p-5")}>
+                    {show("endereco") ? (
+                    <div className="space-y-3">
+                      <label htmlFor="cart-delivery-address" className={askLabel}>{stepScreens ? "Para qual endereço?" : "Endereço de entrega"}</label>
+                      <Input ref={addressInputRef} id="cart-delivery-address" autoComplete="off" enterKeyHint="done" defaultValue={deliveryAddress} onInput={() => { if (deliveryPlace.placeId) { setDeliveryPlace({ placeId: "", neighborhood: "", city: "", latitude: 0, longitude: 0 }); setDeliveryAddress(""); } }} aria-describedby="dica-endereco" className="h-14 text-lg" />
                       <p id="dica-endereco" className="text-base text-[var(--cart-muted)]">Digite a rua e o número e toque em uma das sugestões que aparecem.</p>
                       {deliveryPlace.placeId && deliveryFee.covered ? (
                         <p className="text-base font-bold text-[#07391f]">Bairro {deliveryPlace.neighborhood}: {deliveryFee.fee > 0 ? `entrega ${formatCurrency(deliveryFee.fee)}` : "entrega grátis"}.</p>
@@ -1446,20 +1557,26 @@ export function FloatingCart({
                         <p role="alert" className="text-base font-bold text-[#7f1111]">Falta escolher o endereço em uma das sugestões.</p>
                       ) : null}
                     </div>
-                    <div className="space-y-2">
-                      <label htmlFor="cart-delivery-reference" className="block text-lg font-bold text-[var(--cart-dark)]">Ponto de referência</label>
-                      <Input id="cart-delivery-reference" value={deliveryReference} onChange={(event) => setDeliveryReference(event.target.value)} aria-describedby="dica-referencia" className="h-14 text-lg" />
+                    ) : null}
+                    {show("referencia") ? (
+                    <div className="space-y-3">
+                      <label htmlFor="cart-delivery-reference" className={askLabel}>{stepScreens ? "Qual o ponto de referência?" : "Ponto de referência"}</label>
+                      <Input id="cart-delivery-reference" enterKeyHint="next" value={deliveryReference} onKeyDown={advanceOnEnter} onChange={(event) => setDeliveryReference(event.target.value)} aria-describedby="dica-referencia" className="h-14 text-lg" />
                       <p id="dica-referencia" className="text-base text-[var(--cart-muted)]">Exemplo: perto da praça, portão azul.</p>
                       {touched && deliveryReferenceMissing ? <p role="alert" className="text-base font-bold text-[#7f1111]">Falta o ponto de referência.</p> : null}
                     </div>
+                    ) : null}
                   </div>
                 ) : null}
 
-                <fieldset className="space-y-3 rounded-2xl border-2 border-[var(--cart-border)] bg-white p-4 sm:p-5">
-                  <legend className="px-1 text-lg font-bold text-[var(--cart-dark)]">Qual dia?</legend>
-                  <p className="text-base text-[var(--cart-muted)]">
-                    Precisamos de pelo menos {effectiveMinimumLeadHours} {effectiveMinimumLeadHours === 1 ? "hora" : "horas"} de antecedência.
-                  </p>
+                {show("dia") ? (
+                <fieldset className={cn("space-y-3", !stepScreens && "rounded-2xl border-2 border-[var(--cart-border)] bg-white p-4 sm:p-5")}>
+                  <legend className={cn(askLabel, "mb-2")}>Qual dia?</legend>
+                  {effectiveMinimumLeadHours > 0 ? (
+                    <p className="text-base text-[var(--cart-muted)]">
+                      Precisamos de pelo menos {effectiveMinimumLeadHours} {effectiveMinimumLeadHours === 1 ? "hora" : "horas"} de antecedência.
+                    </p>
+                  ) : null}
                   <div className="flex flex-wrap gap-2">
                     {upcomingDays.map((day) => (
                       <Button key={day} type="button" variant="outline" aria-pressed={deliveryDate === day} onClick={() => selectDeliveryDate(day)} className={cn("h-12 rounded-full border-2 px-4 text-base font-bold capitalize", deliveryDate === day ? "border-[var(--cart-accent)] bg-[var(--cart-accent)] text-white hover:bg-[var(--cart-accent-hover)] hover:text-white" : "border-[var(--cart-border)] text-[var(--cart-dark)]")}>
@@ -1471,28 +1588,76 @@ export function FloatingCart({
                     <label htmlFor="cart-delivery-date" className="block text-base font-bold text-[var(--cart-dark)]">Ou escolha outro dia</label>
                     <Input id="cart-delivery-date" type="date" min={minDeliveryDateKey} value={deliveryDate} onChange={(event) => selectDeliveryDate(event.target.value)} className="h-14 text-lg" />
                   </div>
-                  <p className="text-lg font-bold capitalize text-[var(--cart-dark)]">
-                    Dia escolhido: {formatDateLabel(deliveryDate)}
+                  <p className="text-lg font-bold text-[var(--cart-dark)]">
+                    Dia escolhido: <span className="inline-block first-letter:uppercase">{formatDateLabel(deliveryDate)}</span>
                   </p>
                   <p className="text-base text-[var(--cart-muted)] capitalize">
                     Funcionamento em {selectedWeekday}: {selectedSchedule ? `das ${selectedSchedule.openHour}h às ${selectedSchedule.closeHour}h` : "fechado"}.
                   </p>
+                  {selectedDateHasNoSchedule ? (
+                    <p role="alert" className="text-base font-bold text-[#7f1111]">Não atendemos nesse dia. Escolha um dos dias acima.</p>
+                  ) : storeClosedBlocksSelectedDate ? (
+                    <p role="alert" className="text-base font-bold text-[#7f1111]">Hoje a loja não está recebendo pedidos. Escolha outro dia.</p>
+                  ) : null}
                 </fieldset>
+                ) : null}
 
-                <div className="space-y-2 rounded-2xl border-2 border-[var(--cart-border)] bg-white p-4 sm:p-5">
-                  <label htmlFor="cart-delivery-time" className="block text-lg font-bold text-[var(--cart-dark)]">
+                {show("hora") ? (
+                <div className={cn("space-y-3", !stepScreens && "rounded-2xl border-2 border-[var(--cart-border)] bg-white p-4 sm:p-5")}>
+                  {stepScreens ? (
+                    <p className="text-lg font-bold text-[var(--cart-dark)]">Dia escolhido: <span className="inline-block first-letter:uppercase">{formatDateLabel(deliveryDate)}</span></p>
+                  ) : null}
+                  <p id="cart-delivery-time-label" className={askLabel}>
                     Que horas você quer {fulfillmentType === "DELIVERY" ? "receber" : "retirar"}?
-                  </label>
-                  <Select value={deliveryTime} onValueChange={(value) => { setDeliveryTime(value); setActionError(null); }}>
-                    <SelectTrigger id="cart-delivery-time" className="h-14 w-full border-2 border-[var(--cart-border)] bg-white text-lg">
-                      <SelectValue placeholder="Escolha o horário" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {timeSlots.map((time) => (
-                        <SelectItem key={time} value={time}>{time}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                  </p>
+                  {stepScreens ? (
+                    timeSlots.length > 18 ? (
+                      // Muitos horários: a roda nativa do celular é mais rápida que uma lista enorme de botões.
+                      <select
+                        id="cart-delivery-time"
+                        aria-labelledby="cart-delivery-time-label"
+                        value={timeSlots.includes(deliveryTime) ? deliveryTime : ""}
+                        onChange={(event) => { setDeliveryTime(event.target.value); setActionError(null); }}
+                        className="h-16 w-full rounded-2xl border-2 border-[var(--cart-border)] bg-white px-4 text-2xl font-extrabold text-[var(--cart-dark)]"
+                      >
+                        <option value="" disabled>Escolha o horário</option>
+                        {timeSlots.map((time) => (
+                          <option key={time} value={time}>{time}</option>
+                        ))}
+                      </select>
+                    ) : timeSlots.length > 0 ? (
+                      <div role="radiogroup" aria-labelledby="cart-delivery-time-label" className="grid grid-cols-3 gap-2">
+                        {timeSlots.map((time) => (
+                          <button
+                            key={time}
+                            type="button"
+                            role="radio"
+                            aria-checked={deliveryTime === time}
+                            onClick={() => { setDeliveryTime(time); setActionError(null); }}
+                            className={cn(
+                              "min-h-14 rounded-2xl border-2 text-lg font-extrabold",
+                              deliveryTime === time
+                                ? "border-[var(--cart-accent)] bg-[var(--cart-accent)] text-white"
+                                : "border-[var(--cart-border)] bg-white text-[var(--cart-dark)] active:bg-[var(--cart-surface)]",
+                            )}
+                          >
+                            {time}
+                          </button>
+                        ))}
+                      </div>
+                    ) : null
+                  ) : (
+                    <Select value={deliveryTime} onValueChange={(value) => { setDeliveryTime(value); setActionError(null); }}>
+                      <SelectTrigger id="cart-delivery-time" aria-labelledby="cart-delivery-time-label" className="h-14 w-full border-2 border-[var(--cart-border)] bg-white text-lg">
+                        <SelectValue placeholder="Escolha o horário" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {timeSlots.map((time) => (
+                          <SelectItem key={time} value={time}>{time}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  )}
                   {selectedDateHasNoSchedule ? (
                     <p role="alert" className="text-base font-bold text-[#7f1111]">Não atendemos nesse dia. Escolha um dos dias acima.</p>
                   ) : storeClosedBlocksSelectedDate ? (
@@ -1503,6 +1668,7 @@ export function FloatingCart({
                     <p className="text-base text-[var(--cart-muted)]">Há 15 minutos de tolerância de atraso para os dois lados.</p>
                   )}
                 </div>
+                ) : null}
               </div>
             ) : (
               <div className="mx-auto max-w-2xl space-y-5">
@@ -1546,7 +1712,7 @@ export function FloatingCart({
           </div>
 
           {!checkoutSession && cart.items.length > 0 ? (
-            <div className="border-t-2 border-[var(--cart-border)] bg-white px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 sm:px-6">
+            <div className="border-t-2 border-[var(--cart-border)] bg-white px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] in-data-[keyboard=open]:pb-3 pt-3 sm:px-6">
               {actionError ? (
                 <p role="alert" className="mb-3 rounded-2xl border-2 border-[#b91c1c] bg-[#fdeaea] p-3 text-base font-bold text-[#7f1111]">{actionError}</p>
               ) : null}

@@ -1,4 +1,5 @@
 import { db } from "./db.js";
+import { isFlavorUnavailable, normalizeUnavailableFlavors, productFlavorNames } from "./flavor-availability.js";
 import { logger } from "./logger.js";
 
 export type ProductRecord = {
@@ -19,6 +20,8 @@ export type ProductRecord = {
   precisaSelecaoDeTipos: boolean;
   minQuantity: number | null;
   allowsMultiple: boolean | null;
+  /** Sabores deste produto que acabaram hoje (grade do painel). */
+  saboresIndisponiveis: string[];
 };
 
 export type StoreSettingsRecord = {
@@ -61,6 +64,20 @@ export function formatProductPriceForCustomer(product: ProductRecord) {
   return `R$ ${pricing.finalPriceLabel} (de R$ ${pricing.basePriceLabel}, ${pricing.discountPercent}% off)`;
 }
 
+/** Sabores marcados como esgotados no painel. Falha de leitura = nada esgotado (não derruba o atendimento). */
+export async function getUnavailableFlavors() {
+  if (!db) return [] as string[];
+  try {
+    const result = await db.query<{ unavailableFlavors: string[] | null }>(
+      `SELECT "unavailableFlavors" FROM "StoreSettings" WHERE id = 'singleton' LIMIT 1`,
+    );
+    return normalizeUnavailableFlavors(result.rows[0]?.unavailableFlavors);
+  } catch (error) {
+    logger.warn({ error }, "Could not read unavailable flavors; assuming everything is available");
+    return [] as string[];
+  }
+}
+
 export async function listActiveProducts() {
   if (!db) {
     logger.warn("DATABASE_URL not configured for products; Gemini product context unavailable");
@@ -89,7 +106,11 @@ export async function listActiveProducts() {
       `
     );
 
-    return result.rows;
+    const unavailable = await getUnavailableFlavors();
+    return result.rows.map((row) => ({
+      ...row,
+      saboresIndisponiveis: productFlavorNames(row).filter((name) => isFlavorUnavailable(name, unavailable)),
+    }));
   } catch (error) {
     logger.error({ error }, "Failed to load products for sales agent");
     return [] as ProductRecord[];
