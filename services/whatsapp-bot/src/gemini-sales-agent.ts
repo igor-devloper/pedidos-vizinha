@@ -1,6 +1,7 @@
 import { GoogleGenAI } from "@google/genai";
 
 import { config } from "./config.js";
+import { getStoreHours } from "./store-hours.js";
 import { logger } from "./logger.js";
 import type { BotLead } from "./lead-repository.js";
 import { formatProductPriceForCustomer, getStoreSettings, listActiveProducts } from "./product-repository.js";
@@ -96,7 +97,8 @@ function formatProductsForPrompt(products: Awaited<ReturnType<typeof listActiveP
           `permite quantidade variável: ${Boolean(product.allowsMultiple)}`,
           `exige seleção de tipos: ${product.precisaSelecaoDeTipos}`,
           `limite de tipos: ${product.maxTiposSalgado} por lote de ${product.minQuantity || product.totalUnidades} unidades`,
-          `opções EXCLUSIVAS deste produto: ${product.saboresSugeridos.length ? product.saboresSugeridos.join("; ") : "não possui seleção de tipos"}`,
+          `opções EXCLUSIVAS deste produto: ${product.saboresSugeridos.length ? product.saboresSugeridos.filter((name) => !product.saboresIndisponiveis?.includes(name)).join("; ") : "não possui seleção de tipos"}`,
+          ...(product.saboresIndisponiveis?.length ? [`ACABOU HOJE (não ofereça nem anote): ${product.saboresIndisponiveis.join("; ")}`] : []),
           `combo: ${JSON.stringify(product.comboItens)}`,
           `pagamento parcial: ${product.permitePagamentoParcial ? "sim" : "não"}`,
           `antecedência mínima: ${product.antecedenciaMinimaHoras ?? "regra da loja"} horas`,
@@ -125,7 +127,7 @@ function buildLeadSnapshot(lead: BotLead | null) {
   ].join("\n");
 }
 
-function buildPrompt(job: InboundMessageJob, lead: BotLead | null, products: ProductRecord[], settings: unknown, draft: unknown) {
+function buildPrompt(job: InboundMessageJob, lead: BotLead | null, products: ProductRecord[], settings: unknown, draft: unknown, hoursSummary: string) {
   return `
 Você é a atendente virtual da ${config.businessName}.
 
@@ -168,8 +170,8 @@ Regras importantes:
 - nunca peça nem repita número de cartão, validade, CVV ou token;
 - ofereça somente as formas realmente suportadas: Pix, cartão de crédito ou cartão de débito; não ofereça dinheiro nem pagamento na entrega;
 - quando o cliente escolher a forma de pagamento, registre SET_PAYMENT e continue perguntando apenas o próximo campo ausente; não envie a explicação genérica de "como funciona o pagamento";
-- fazemos entrega; quando o cliente perguntar, informe: Ponta de Matos, Vila São João, Centro e Jardim Manguinhos R$ 5; Camboinha I/II/III R$ 8; Poço, Recanto e Praia do Poço R$ 10; Ponta de Campina, Portal do Poço, Intermares e Jacaré R$ 15;
-- para João Pessoa e bairros não tabelados, diga que a taxa de entrega é a combinar;
+- fazemos entrega SOMENTE do Centro de Cabedelo até Camboinha; quando o cliente perguntar, informe: Centro de Cabedelo, Camalaú, Ponta de Matos, Vila São João e Jardim Manguinhos R$ 5; Camboinha I/II/III R$ 8;
+- fora dessa área (Poço, Intermares, Jacaré, João Pessoa etc.) NÃO entregamos: ofereça apenas retirada e nunca combine entrega ou taxa especial;
 - se o cliente disser que quer entrega, trate isso como SET_FULFILLMENT e extraia também pagamento/endereço enviados na mesma mensagem; não responda com o texto genérico do site;
 - um endereço igual ou próximo ao endereço da loja não é motivo para handoff: confirme que é ENTREGA e pergunte somente bairro, número ou referência que ainda faltar;
 - nunca troque ENTREGA por RETIRADA por conta própria; somente o cliente escolhe a modalidade;
@@ -183,7 +185,7 @@ Regras importantes:
 Dados do negócio:
 - endereço/base: ${config.pickupAddress}
 - referência: ${config.pickupReference || "Não informada"}
-- horário-base: ${config.pickupHours}
+- horário de funcionamento (vem das configurações do painel; não invente outro): ${hoursSummary}
 
 Produtos ativos:
 ${formatProductsForPrompt(products)}
@@ -228,7 +230,8 @@ export async function runSalesAgent(job: InboundMessageJob, lead: BotLead | null
 
   const products = await listActiveProducts();
   const settings = await getStoreSettings();
-  const prompt = buildPrompt(job, lead, products, settings, draft);
+  const hours = await getStoreHours();
+  const prompt = buildPrompt(job, lead, products, settings, draft, hours?.summary ?? "indisponível agora: não afirme horários");
 
   try {
     const response = await ai.models.generateContent({

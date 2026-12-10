@@ -3,7 +3,43 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/* Texto mínimo de 16px. No celular a base é 18px (0,9rem = 16,2px); no computador a base é
+   16px e os tamanhos pequenos sobem para 1rem. (Bloco sem "inline" para a media query poder trocar.) */
+@theme {
+  --text-xs: 0.9rem;
+  --text-xs--line-height: 1.5;
+  --text-sm: 0.95rem;
+  --text-sm--line-height: 1.55;
+}
+
+@media (min-width: 768px) {
+  :root {
+    --text-xs: 1rem;
+    --text-sm: 1rem;
+  }
+}
+
 @theme inline {
+  /* Identidade da Vizinha: magenta do logo + menta de apoio. Todos os pares de texto/fundo usados
+     passam de 7:1 (ver docs/identidade-visual.md). */
+  --color-brand: var(--vz-brand);
+  --color-brand-dark: var(--vz-brand-dark);
+  --color-brand-end: var(--vz-brand-end);
+  --color-brand-vivid: var(--vz-brand-vivid);
+  --color-brand-soft: var(--vz-brand-soft);
+  --color-brand-line: var(--vz-brand-line);
+  --color-mint: #e3f8f5;
+  --color-mint-dark: #08534d;
+  --color-cream: var(--vz-cream);
+  --color-ink: var(--vz-ink);
+  --color-ink-muted: var(--vz-ink-muted);
+  --color-open: #095a30;
+  --color-open-soft: #e5f6ec;
+  --color-closed: #8f1111;
+  --color-closed-soft: #fdeaea;
+  --color-notice: #ffe08a;
+  --color-notice-ink: #3b2a00;
+
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --font-sans: var(--font-montserrat);
@@ -44,25 +80,42 @@
 }
 
 :root {
+  /* Paleta da marca (padrão). Os temas trocam só estas variáveis; ver [data-theme="BLACK"] no fim do arquivo. */
+  --vz-brand: #8a0f78;
+  --vz-brand-dark: #6b0f5c;
+  --vz-brand-end: #9e1089;
+  --vz-brand-vivid: #e000cf;
+  --vz-brand-soft: #fdebfa;
+  --vz-brand-line: #b24aa3;
+  --vz-cream: #fff7fc;
+  --vz-ink: #2b0a26;
+  --vz-ink-muted: #5a3a54;
+  --vz-page-top: #ffe6f9;
+  --vz-hero-1: #ffe9fb;
+  --vz-hero-2: #ffc4f6;
+  --vz-card-end: #fff0fc;
+  --vz-section-end: #ffe6f9;
+  --vz-gradient-mid: #8a0f78;
+  --vz-display-font: var(--font-montserrat);
   --radius: 0.625rem;
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.13 0.028 261.692);
+  --background: #fff7fc;
+  --foreground: #2b0a26;
   --card: oklch(1 0 0);
   --card-foreground: oklch(0.13 0.028 261.692);
   --popover: oklch(1 0 0);
   --popover-foreground: oklch(0.13 0.028 261.692);
-  --primary: oklch(0.21 0.034 264.665);
-  --primary-foreground: oklch(0.985 0.002 247.839);
+  --primary: #8a0f78;
+  --primary-foreground: #ffffff;
   --secondary: oklch(0.967 0.003 264.542);
   --secondary-foreground: oklch(0.21 0.034 264.665);
   --muted: oklch(0.967 0.003 264.542);
-  --muted-foreground: oklch(0.551 0.027 264.364);
+  --muted-foreground: #5a3a54;
   --accent: oklch(0.967 0.003 264.542);
   --accent-foreground: oklch(0.21 0.034 264.665);
   --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.928 0.006 264.531);
-  --input: oklch(0.928 0.006 264.531);
-  --ring: oklch(0.707 0.022 261.325);
+  --border: #e6cde1;
+  --input: #b24aa3;
+  --ring: #8a0f78;
   --chart-1: oklch(0.646 0.222 41.116);
   --chart-2: oklch(0.6 0.118 184.704);
   --chart-3: oklch(0.398 0.07 227.392);
@@ -116,9 +169,91 @@
   * {
     @apply border-border outline-ring/50;
   }
+  html {
+    /* Sem o cinza do toque no celular; o feedback do toque é o :active de cada botão. */
+    -webkit-tap-highlight-color: transparent;
+    /* 18px no celular (leitura confortável); 16px no computador. O zoom do navegador continua liberado. */
+    font-size: 112.5%;
+    -webkit-text-size-adjust: 100%;
+  }
+  @media (min-width: 768px) {
+    html {
+      font-size: 100%;
+    }
+  }
   body {
     @apply bg-background text-foreground;
+    line-height: 1.6;
   }
+  /* iOS dá zoom na página quando o campo tem menos de 16px. Campos sempre com 16px ou mais. */
+  input,
+  textarea,
+  select {
+    font-size: max(1rem, 16px);
+  }
+  /* Toque sem espera de 300 ms e sem selecionar o texto do botão (texto de conteúdo continua selecionável). */
+  button,
+  a,
+  [role="button"],
+  [role="tab"],
+  summary,
+  label[for] {
+    touch-action: manipulation;
+  }
+  button,
+  [role="button"],
+  [role="tab"] {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+  /* Campo em foco nunca encosta na borda: sobra espaço para rolar até ele. */
+  input,
+  textarea,
+  select {
+    scroll-margin-block: 7rem;
+  }
+  /* Palavras compridas nunca estouram a tela, nem com zoom de 200%. */
+  h1, h2, h3, h4, p, li, label, legend, dt, dd {
+    overflow-wrap: anywhere;
+  }
+  /* Foco sempre visível, também sobre fundos escuros e coloridos. */
+  :focus-visible {
+    outline: 3px solid #0b57d0;
+    outline-offset: 2px;
+    box-shadow: 0 0 0 5px #ffffff;
+  }
+  /* Títulos que recebem foco por código (troca de passo) não precisam de moldura. */
+  [tabindex="-1"]:focus-visible {
+    outline: none;
+    box-shadow: none;
+  }
+  /* Sem movimento para quem pede isso no aparelho. */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+.skip-link {
+  position: absolute;
+  left: 1rem;
+  top: -4rem;
+  z-index: 100;
+  border-radius: 0.75rem;
+  background: #1a1a1a;
+  padding: 0.75rem 1.25rem;
+  font-weight: 700;
+  color: #fff;
+}
+.skip-link:focus {
+  top: 1rem;
 }
 /* Sugestões de endereço do Google Places no carrinho. O container é criado
    diretamente no body pelo Google, portanto os seletores precisam ser globais. */
@@ -152,3 +287,139 @@
 .pac-item:hover, .pac-item-selected { background: #fff0fc !important; }
 .pac-item-query { color: #641052 !important; font-size: 14px !important; font-weight: 700 !important; }
 .pac-icon { margin-top: 7px !important; }
+
+/* Faixas em degradê da marca (texto branco: 7,3:1 no ponto mais claro). No computador, um brilho
+   rosa no canto direito (onde ficam o botão e os enfeites, nunca o texto). */
+.vz-gradient {
+  background-image: linear-gradient(135deg, #6b0f5c 0%, #8a0f78 55%, #9e1089 100%);
+}
+@media (min-width: 900px) {
+  .vz-gradient {
+    background-image:
+      radial-gradient(26% 110% at 100% 0%, rgba(255, 140, 242, 0.55) 0%, rgba(255, 140, 242, 0) 100%),
+      linear-gradient(135deg, #6b0f5c 0%, #8a0f78 55%, #9e1089 100%);
+  }
+}
+
+/* Fundo da página: rosa claro no alto, esfumando para o creme. */
+.vz-page-bg {
+  background-color: #fff7fc;
+  background-image: linear-gradient(180deg, #ffe6f9 0, #fff7fc 720px);
+  background-repeat: no-repeat;
+}
+
+/* Topo: no celular o texto fica no alto (tons claros) e a cor viva desce para a foto; no computador o
+   texto fica à esquerda sobre tons claros e a cor viva fica atrás da foto, à direita. */
+.vz-hero-bg {
+  background-image: linear-gradient(180deg, #fff7fc 0%, #ffe3fa 55%, #ffc4f6 100%);
+}
+@media (min-width: 1024px) {
+  .vz-hero-bg {
+    background-image:
+      radial-gradient(42% 85% at 90% 30%, rgba(255, 120, 240, 0.6) 0%, rgba(255, 120, 240, 0) 100%),
+      linear-gradient(100deg, #fff7fc 0%, #ffe9fb 52%, #ffc4f6 100%);
+  }
+}
+
+/* Cartões e seções com degradê suave (mesmo papel dos cartões alaranjados da referência). */
+.vz-card {
+  background-image: linear-gradient(180deg, #ffffff 0%, #fff0fc 100%);
+}
+.vz-card-mint {
+  background-image: linear-gradient(180deg, #ffffff 0%, #e3f8f5 100%);
+}
+.vz-section-soft {
+  background-image: linear-gradient(180deg, #fff7fc 0%, #ffe6f9 100%);
+}
+.vz-section-mint {
+  background-image: linear-gradient(135deg, #e3f8f5 0%, #fdebfa 100%);
+}
+
+/* Bolinhas decorativas do topo. São só enfeite: ficam atrás, sem animação e escondidas de leitores de tela. */
+.vz-dot {
+  position: absolute;
+  border-radius: 9999px;
+  pointer-events: none;
+}
+
+/* ============================================================
+   Tema BLACK DA VIZINHA (salgados de lanche): rosa-claro + marrom-chocolate, borda xadrez e título grosso,
+   como nas artes do Canva. Só troca variáveis e alguns degradês; o resto do site segue igual.
+   Textos escuros sobre rosa-claro e branco sobre chocolate passam de 7:1.
+   ============================================================ */
+:root[data-theme="BLACK"] {
+  --vz-brand: #4a2326;
+  --vz-brand-dark: #33191b;
+  --vz-brand-end: #5c2e32;
+  --vz-brand-vivid: #f08cab;
+  --vz-brand-soft: #ffe1ea;
+  --vz-brand-line: #b07a84;
+  --vz-cream: #fff2f6;
+  --vz-ink: #2e1517;
+  --vz-ink-muted: #6a4247;
+  --vz-page-top: #ffd1e0;
+  --vz-hero-1: #ffe9f0;
+  --vz-hero-2: #ffc2d6;
+  --vz-card-end: #ffeaf1;
+  --vz-section-end: #ffd9e5;
+  --vz-display-font: var(--font-black-display), var(--font-montserrat);
+  --background: #fff2f6;
+  --foreground: #2e1517;
+  --primary: #4a2326;
+  --ring: #4a2326;
+  --border: #ecc3d0;
+  --input: #b07a84;
+  --muted-foreground: #6a4247;
+}
+
+:root[data-theme="BLACK"] .vz-page-bg {
+  background-color: #fff2f6;
+  background-image: linear-gradient(180deg, var(--vz-page-top) 0, #fff2f6 720px);
+}
+:root[data-theme="BLACK"] .vz-gradient {
+  background-image: linear-gradient(135deg, #33191b 0%, #4a2326 55%, #5c2e32 100%);
+}
+@media (min-width: 900px) {
+  :root[data-theme="BLACK"] .vz-gradient {
+    background-image:
+      radial-gradient(26% 110% at 100% 0%, rgba(255, 170, 200, 0.5) 0%, rgba(255, 170, 200, 0) 100%),
+      linear-gradient(135deg, #33191b 0%, #4a2326 55%, #5c2e32 100%);
+  }
+}
+:root[data-theme="BLACK"] .vz-hero-bg {
+  background-image: linear-gradient(180deg, #fff2f6 0%, #ffd9e5 55%, #ffc2d6 100%);
+}
+@media (min-width: 1024px) {
+  :root[data-theme="BLACK"] .vz-hero-bg {
+    background-image:
+      radial-gradient(42% 85% at 90% 30%, rgba(255, 150, 185, 0.55) 0%, rgba(255, 150, 185, 0) 100%),
+      linear-gradient(100deg, #fff2f6 0%, #ffe4ec 52%, #ffc2d6 100%);
+  }
+}
+:root[data-theme="BLACK"] .vz-card {
+  background-image: linear-gradient(180deg, #ffffff 0%, #ffeaf1 100%);
+}
+:root[data-theme="BLACK"] .vz-section-soft {
+  background-image: linear-gradient(180deg, #fff2f6 0%, #ffd9e5 100%);
+}
+:root[data-theme="BLACK"] .vz-section-mint {
+  background-image: linear-gradient(135deg, #e3f8f5 0%, #ffe1ea 100%);
+}
+
+/* Títulos com a fonte grossa da arte (só tem peso 400, então sem negrito sintético). */
+:root[data-theme="BLACK"] .vz-site h1,
+:root[data-theme="BLACK"] .vz-site h2 {
+  font-family: var(--vz-display-font);
+  font-weight: 400;
+  letter-spacing: 0.01em;
+  text-transform: uppercase;
+}
+
+/* Faixa xadrez rosa e chocolate (borda das artes). Só enfeite. */
+.vz-checker {
+  height: 22px;
+  background-color: #ffd1e0;
+  background-image:
+    conic-gradient(#4a2326 25%, transparent 0 50%, #4a2326 0 75%, transparent 0);
+  background-size: 22px 22px;
+}

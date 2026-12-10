@@ -3,13 +3,13 @@ import { createHash } from "crypto";
 import { MetodoPagamento, PedidoStatus, type Pedido, type PedidoItem, type Produto } from "@prisma/client";
 import { z } from "zod";
 
-import { getBusinessHoursStatus, getBusinessTimeParts, getBusinessWeekday } from "@/lib/business-hours";
+import { getBusinessDateKey, getBusinessHoursStatus, getBusinessTimeParts, getBusinessWeekday } from "@/lib/business-hours";
 import { getProdutoComboItens, isComboProduto } from "@/lib/produtos";
 import {
   BUSINESS_INFO,
   BUSINESS_RULES,
   DEFAULT_OPERATION_SCHEDULE,
-  getScheduleForWeekday,
+  getScheduleForDate,
   normalizeOperationSchedule,
   PEDIDO_STATUS_META,
   SUPPORTED_PAYMENT_METHODS,
@@ -136,7 +136,7 @@ export function validateDeliveryDate(
   const { isOpen: isWithinSchedule } = getBusinessHoursStatus(input, operationSchedule);
   const weekday = getBusinessWeekday(input);
   const { hour, minute: minutes } = getBusinessTimeParts(input);
-  const schedule = getScheduleForWeekday(operationSchedule, weekday);
+  const schedule = getScheduleForDate(operationSchedule, getBusinessDateKey(input), weekday);
 
   if (input.getTime() < minDate.getTime()) {
     throw new Error(`Escolha um horário com pelo menos ${minimumLeadHours} horas de antecedência.`);

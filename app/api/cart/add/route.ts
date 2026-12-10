@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 import {
+  cartInclude,
   buildInitialSelectedItems,
   getCartProductUnitPrice,
   getCurrentCart,
@@ -8,6 +9,7 @@ import {
   serializeCart,
   setCartSessionCookie,
 } from "@/lib/cart";
+import { getUnavailableFlavors } from "@/lib/business-hours";
 import { prisma } from "@/lib/db";
 import { getProdutoComboItens } from "@/lib/produtos";
 import { CartQuantityValidationError, validateCartItemQuantities } from "@/lib/cart-quantity";
@@ -47,6 +49,7 @@ export async function POST(req: Request) {
     }
 
     const { cart, isNew, sessionId } = await getCurrentCart(audience);
+    const unavailableFlavors = await getUnavailableFlavors();
     const unitPrice = getCartProductUnitPrice(product, audience);
     const quantities = validateCartItemQuantities({
       product,
@@ -55,6 +58,7 @@ export async function POST(req: Request) {
       requestedUnits: body.requestedUnits,
       selectedItems: buildInitialSelectedItems(product),
       requireCompleteSelection: false,
+      unavailableFlavors,
     });
 
     const cartItem = await prisma.cartItem.upsert({
@@ -94,15 +98,10 @@ export async function POST(req: Request) {
 
     const updated = await prisma.cart.findUniqueOrThrow({
       where: { id: cart.id },
-      include: {
-        items: {
-          orderBy: { createdAt: "asc" },
-          include: { product: { include: { productType: true } } },
-        },
-      },
+      include: cartInclude,
     });
 
-    const response = NextResponse.json(serializeCart(updated, audience), { status: 201 });
+    const response = NextResponse.json(serializeCart(updated, audience, unavailableFlavors), { status: 201 });
 
     if (isNew) {
       setCartSessionCookie(response, sessionId, audience);

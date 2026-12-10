@@ -4,6 +4,7 @@ import { z } from "zod";
 
 import { requireApiKey } from "./auth.js";
 import { config } from "./config.js";
+import { db } from "./db.js";
 import { ensureDir, ensureParent } from "./fs-utils.js";
 import { instanceManager } from "./instance-manager.js";
 import { instanceStore } from "./instance-store.js";
@@ -13,11 +14,28 @@ import { updateLeadByRemoteJid } from "./lead-repository.js";
 import { qrStore } from "./qr-store.js";
 import { findDraftsForPanel } from "./whatsapp-draft-repository.js";
 import { startWhatsappFollowupWorker } from "./whatsapp-followup.js";
+import { ensureWaSchema } from "./wa-schema.js";
+import {
+  getConversationLog,
+  listConversations,
+  pauseConversation,
+  pruneOldRecords,
+  resumeConversation,
+} from "./conversation-repository.js";
 
 const createInstanceSchema = z.object({
   name: z.string().min(2),
   phoneNumber: z.string().optional(),
   webhookUrl: z.string().url().optional(),
+});
+
+const conversationRefSchema = z.object({
+  instanceId: z.string().min(1),
+  jid: z.string().min(3),
+});
+
+const pauseSchema = conversationRefSchema.extend({
+  hours: z.number().min(0.1).max(24 * 14).optional(),
 });
 
 const sendTextSchema = z.object({
@@ -60,9 +78,16 @@ async function bootstrap() {
     );
   }
 
-  await ensureDir(config.authDir);
+  if (db) {
+    await ensureWaSchema();
+  } else {
+    logger.warn(
+      "DATABASE_URL not set: WhatsApp session will be stored on local disk and lost on redeploy"
+    );
+    await ensureDir(config.authDir);
+    await ensureParent(config.instanceFile);
+  }
   await ensureDir(config.storeDir);
-  await ensureParent(config.instanceFile);
 
   const app = express();
   app.use(express.json({ limit: "2mb" }));
@@ -74,6 +99,8 @@ async function bootstrap() {
       ok: true,
       service: "whatsapp-bot",
       totalInstances: instances.length,
+      connectedInstances: instances.filter((item) => item.status === "connected").length,
+      sessionStorage: db ? "postgres" : "disk",
       gemini: {
         configured: Boolean(config.geminiApiKey),
         model: config.geminiModel,
@@ -92,6 +119,31 @@ async function bootstrap() {
     res.json({ ok: true, drafts: await findDraftsForPanel() });
   });
 
+  // Conversas do WhatsApp: lista, histórico (com chamadas de ferramenta) e pausa/retomada do bot.
+  app.get("/conversations", async (_req, res) => {
+    res.json({ ok: true, conversations: await listConversations() });
+  });
+
+  app.get("/conversations/log", async (req, res) => {
+    const { instanceId, jid } = conversationRefSchema.parse({
+      instanceId: req.query.instanceId,
+      jid: req.query.jid,
+    });
+    res.json({ ok: true, messages: await getConversationLog(instanceId, jid) });
+  });
+
+  app.post("/conversations/pause", async (req, res) => {
+    const { instanceId, jid, hours } = pauseSchema.parse(req.body);
+    await pauseConversation(instanceId, jid, hours ?? config.handoffPauseHours, "Pausado pelo painel", "panel");
+    res.json({ ok: true });
+  });
+
+  app.post("/conversations/resume", async (req, res) => {
+    const { instanceId, jid } = conversationRefSchema.parse(req.body);
+    await resumeConversation(instanceId, jid);
+    res.json({ ok: true });
+  });
+
   app.post("/instances", async (req, res) => {
     const payload = createInstanceSchema.parse(req.body);
     const instance = await instanceStore.create(payload);
@@ -102,6 +154,13 @@ async function bootstrap() {
     await instanceManager.start(req.params.id);
     const instance = await instanceStore.get(req.params.id);
     res.json(instance);
+  });
+
+  // Único caminho que chama logout() no WhatsApp: desvincula o aparelho e apaga a sessão.
+  app.post("/instances/:id/logout", async (req, res) => {
+    const result = await instanceManager.logout(req.params.id);
+    const instance = await instanceStore.get(req.params.id);
+    res.json({ ...result, instance });
   });
 
   app.post("/instances/:id/stop", async (req, res) => {
@@ -199,19 +258,54 @@ async function bootstrap() {
     }
   );
 
+  void pruneOldRecords().catch((error) => logger.warn({ error }, "Failed to prune old WhatsApp records"));
   await instanceManager.bootConfiguredInstances();
   startWhatsappFollowupWorker();
 
-  app.listen(config.port, () => {
+  const server = app.listen(config.port, () => {
     logger.info(
       {
         port: config.port,
+        agentMode: config.agentMode,
+        hasGeminiKey: Boolean(config.geminiApiKey),
+        commit: process.env.RAILWAY_GIT_COMMIT_SHA?.slice(0, 8),
+        branch: process.env.RAILWAY_GIT_BRANCH,
         publicUrl:
           config.railwayPublicDomain || config.baseUrl,
       },
       "WhatsApp bot API listening"
     );
   });
+
+  let shuttingDown = false;
+  const shutdown = async (signal: string) => {
+    if (shuttingDown) {
+      return;
+    }
+    shuttingDown = true;
+    logger.info({ signal }, "Shutting down: saving credentials and releasing WhatsApp locks");
+
+    // Rede de segurança: nunca ficar preso no desligamento.
+    setTimeout(() => process.exit(1), 12_000).unref();
+
+    server.close();
+    try {
+      await instanceManager.shutdown();
+    } catch (error) {
+      logger.error({ error }, "Error during graceful shutdown");
+    }
+    process.exit(0);
+  };
+
+  process.on("SIGTERM", () => void shutdown("SIGTERM"));
+  process.on("SIGINT", () => void shutdown("SIGINT"));
 }
 
-void bootstrap();
+process.on("unhandledRejection", (reason) => {
+  logger.error({ reason }, "Unhandled promise rejection");
+});
+
+bootstrap().catch((error) => {
+  logger.error({ error }, "Bot failed to start");
+  process.exit(1);
+});

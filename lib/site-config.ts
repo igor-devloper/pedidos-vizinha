@@ -13,6 +13,15 @@ export type BusinessDaySchedule = {
 };
 export type BusinessScheduleByWeekday = Record<WeekdayIndex, BusinessDaySchedule>;
 
+/** Exceção para uma data específica (feriado, dia extra, horário diferente). Vale no lugar do dia da semana. */
+export type DateOverride = BusinessDaySchedule & { note?: string };
+export type OperationSchedule = BusinessScheduleByWeekday & {
+  /** Chave "AAAA-MM-DD" no fuso da loja. */
+  overrides?: Record<string, DateOverride>;
+};
+
+export const DATE_KEY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+
 export const DEFAULT_OPERATION_SCHEDULE: BusinessScheduleByWeekday = {
   0: { isOpen: true, openHour: 9, closeHour: 13 },
   1: { isOpen: false, openHour: 10, closeHour: 17 },
@@ -34,10 +43,31 @@ function normalizeHour(value: unknown, fallback: number) {
   return Math.min(23, Math.max(0, Math.round(parsed)));
 }
 
-export function normalizeOperationSchedule(input: unknown): BusinessScheduleByWeekday {
+function normalizeOverrides(raw: unknown): Record<string, DateOverride> | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const result: Record<string, DateOverride> = {};
+
+  for (const [dateKey, value] of Object.entries(raw as Record<string, unknown>)) {
+    if (!DATE_KEY_PATTERN.test(dateKey) || !value || typeof value !== "object") continue;
+    const entry = value as Record<string, unknown>;
+    const openHour = normalizeHour(entry.openHour, 10);
+    const closeHour = Math.max(openHour, normalizeHour(entry.closeHour, 17));
+    const note = typeof entry.note === "string" ? entry.note.trim().slice(0, 80) : "";
+    result[dateKey] = {
+      isOpen: typeof entry.isOpen === "boolean" ? entry.isOpen : false,
+      openHour,
+      closeHour,
+      ...(note ? { note } : {}),
+    };
+  }
+
+  return Object.keys(result).length ? result : undefined;
+}
+
+export function normalizeOperationSchedule(input: unknown): OperationSchedule {
   const raw = input && typeof input === "object" ? (input as Record<string, unknown>) : {};
 
-  return WEEKDAY_KEYS.reduce((schedule, key) => {
+  const schedule = WEEKDAY_KEYS.reduce((schedule, key) => {
     const weekday = Number(key) as WeekdayIndex;
     const fallback = DEFAULT_OPERATION_SCHEDULE[weekday];
     const rawDay = raw[key] && typeof raw[key] === "object" ? (raw[key] as Record<string, unknown>) : {};
@@ -51,7 +81,64 @@ export function normalizeOperationSchedule(input: unknown): BusinessScheduleByWe
     };
 
     return schedule;
-  }, {} as BusinessScheduleByWeekday);
+  }, {} as OperationSchedule);
+
+  const overrides = normalizeOverrides(raw.overrides);
+  if (overrides) schedule.overrides = overrides;
+
+  return schedule;
+}
+
+export const MAX_OVERRIDE_RANGE_DAYS = 60;
+
+function addDaysToDateKey(dateKey: string, days: number) {
+  const [year, month, day] = dateKey.split("-").map(Number);
+  return new Date(Date.UTC(year, month - 1, day + days)).toISOString().slice(0, 10);
+}
+
+/** Todas as datas de "de" até "até", inclusive. Vazio se o intervalo for inválido ou passar de 60 dias. */
+export function expandDateRange(from: string, to: string, maxDays = MAX_OVERRIDE_RANGE_DAYS) {
+  if (!DATE_KEY_PATTERN.test(from) || !DATE_KEY_PATTERN.test(to) || to < from) return [];
+  const keys: string[] = [];
+  for (let key = from; key <= to; key = addDaysToDateKey(key, 1)) {
+    keys.push(key);
+    if (keys.length > maxDays) return [];
+  }
+  return keys;
+}
+
+export type OverrideGroup = { from: string; to: string; entry: DateOverride; dateKeys: string[] };
+
+/** Junta dias seguidos com a mesma regra em um intervalo só (de 24/12 a 26/12). */
+export function groupOverrideRanges(entries: Array<[string, DateOverride]>): OverrideGroup[] {
+  const sorted = [...entries].sort(([a], [b]) => a.localeCompare(b));
+  const groups: OverrideGroup[] = [];
+  for (const [dateKey, entry] of sorted) {
+    const last = groups[groups.length - 1];
+    const same =
+      last &&
+      addDaysToDateKey(last.to, 1) === dateKey &&
+      last.entry.isOpen === entry.isOpen &&
+      last.entry.openHour === entry.openHour &&
+      last.entry.closeHour === entry.closeHour &&
+      (last.entry.note ?? "") === (entry.note ?? "");
+    if (same) {
+      last.to = dateKey;
+      last.dateKeys.push(dateKey);
+    } else {
+      groups.push({ from: dateKey, to: dateKey, entry, dateKeys: [dateKey] });
+    }
+  }
+  return groups;
+}
+
+/** Tira as exceções de datas que já passaram (a lista do painel não cresce para sempre). */
+export function pruneOverrides(schedule: OperationSchedule, todayKey: string): OperationSchedule {
+  if (!schedule.overrides) return schedule;
+  const kept = Object.fromEntries(Object.entries(schedule.overrides).filter(([dateKey]) => dateKey >= todayKey));
+  const { overrides: _discarded, ...weekdays } = schedule;
+  void _discarded;
+  return Object.keys(kept).length ? { ...weekdays, overrides: kept } : weekdays;
 }
 
 export function getScheduleForWeekday(
@@ -60,6 +147,21 @@ export function getScheduleForWeekday(
 ) {
   const day = schedule[weekday as WeekdayIndex];
   return day?.isOpen ? { openHour: day.openHour, closeHour: day.closeHour } : null;
+}
+
+/** Exceção cadastrada para a data (ou undefined). */
+export function getDateOverride(schedule: BusinessScheduleByWeekday, dateKey: string) {
+  return (schedule as OperationSchedule).overrides?.[dateKey];
+}
+
+/**
+ * Horário de uma data: a exceção da data vale no lugar do dia da semana.
+ * Devolve null quando a loja não atende nesse dia.
+ */
+export function getScheduleForDate(schedule: BusinessScheduleByWeekday, dateKey: string, weekday: number) {
+  const override = getDateOverride(schedule, dateKey);
+  if (override) return override.isOpen ? { openHour: override.openHour, closeHour: override.closeHour } : null;
+  return getScheduleForWeekday(schedule, weekday);
 }
 
 export const BUSINESS_RULES = {
@@ -71,7 +173,11 @@ export const BUSINESS_RULES = {
 
 export const BUSINESS_INFO = {
   name: process.env.BUSINESS_NAME?.trim() || "Vizinha Salgateria",
-  appUrl: process.env.APP_URL?.trim() || "http://localhost:3000",
+  // O domínio antigo (.site) saiu do ar: se a variável ainda apontar para ele, usa o novo.
+  appUrl: (process.env.APP_URL?.trim() || "http://localhost:3000").replace(
+    /^https?:\/\/(www\.)?vizinhasalgateria\.(site|com\.br)/i,
+    "https://www.vizinhasalgateria.com.br",
+  ),
   supportPhone: process.env.BUSINESS_WHATSAPP?.trim() || "(83) 99376-0485",
   ownerPhone:
     process.env.VIZINHA_OWNER_PHONE?.trim() ||

@@ -2,10 +2,12 @@ import { NextResponse } from "next/server";
 
 import { isManhiaRequestAuthenticated } from "@/lib/admin-auth";
 import { prisma } from "@/lib/db";
+import { getBusinessDateKey } from "@/lib/business-hours";
 import {
   DEFAULT_OPERATION_SCHEDULE,
   normalizeOperationSchedule,
-  type BusinessScheduleByWeekday,
+  pruneOverrides,
+  type OperationSchedule,
 } from "@/lib/site-config";
 import { normalizeStoreSiteTheme, type StoreSiteTheme } from "@/lib/site-theme";
 
@@ -65,7 +67,7 @@ export async function PATCH(req: Request) {
       isOpen?: boolean;
       minimumLeadHours?: number;
       allowMultipleOrdersPerSlot?: boolean;
-      operationSchedule?: BusinessScheduleByWeekday;
+      operationSchedule?: OperationSchedule;
       siteTheme?: StoreSiteTheme;
       featuredProductId?: string | null;
       motorcycleCourierPhone?: string | null;
@@ -84,7 +86,11 @@ export async function PATCH(req: Request) {
     }
 
     if (body.operationSchedule !== undefined) {
-      patch.operationSchedule = normalizeOperationSchedule(body.operationSchedule);
+      // Datas especiais que já passaram saem da lista.
+      patch.operationSchedule = pruneOverrides(
+        normalizeOperationSchedule(body.operationSchedule),
+        getBusinessDateKey(new Date()),
+      );
     }
 
     if (typeof body.siteTheme === "string") {

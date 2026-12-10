@@ -34,7 +34,7 @@ import { calculatePaymentAmounts, formatCurrency } from "@/lib/pedidos";
 import { type ComboItem, PRODUCT_CATEGORY_LABEL, type ProductCategory } from "@/lib/produtos";
 import {
   BUSINESS_RULES,
-  getScheduleForWeekday,
+  getScheduleForDate,
   type BusinessScheduleByWeekday,
 } from "@/lib/site-config";
 import type { StoreSiteTheme } from "@/lib/site-theme";
@@ -178,7 +178,7 @@ function getTimeSlots(
 
   const selectedDate = new Date(`${dateValue}T12:00:00`);
   const weekday = selectedDate.getDay();
-  const schedule = getScheduleForWeekday(operationSchedule, weekday);
+  const schedule = getScheduleForDate(operationSchedule, dateValue, weekday);
 
   if (!schedule) {
     return [] as string[];
@@ -227,19 +227,32 @@ export function PedidoCheckout({
   const isCentoProduct = produto.categoria === "CENTO";
   const isValentinesTheme = siteTheme === "NAMORADOS";
   const isSaoJoaoTheme = siteTheme === "SAO_JOAO";
-  const isDefaultTheme = siteTheme === "PADRAO";
-  const themeStyle = {
-    "--theme-accent": isDefaultTheme ? "#e000cf" : "#1b7f31",
-    "--theme-accent-hover": isDefaultTheme ? "#b800aa" : "#156326",
+  const isBlackTheme = siteTheme === "BLACK";
+  // O Black usa os mesmos textos do padrão, só com a paleta rosa-claro e chocolate.
+  const isDefaultTheme = siteTheme === "PADRAO" || isBlackTheme;
+  const themeStyle = (isBlackTheme ? {
+    "--theme-accent": "#4a2326",
+    "--theme-accent-hover": "#33191b",
+    "--theme-accent-dark": "#4a2326",
+    "--theme-surface": "#ffeaf1",
+    "--theme-border": "#ecc3d0",
+    "--theme-text": "#3a1c1f",
+    "--theme-muted": "#6a4247",
+    "--theme-strong": "#2e1517",
+    "--theme-hover": "#ffe1ea",
+    "--theme-highlight": "#ffd1e0",
+  } : {
+    "--theme-accent": isDefaultTheme ? "#e000cf" : "#8a0f78",
+    "--theme-accent-hover": isDefaultTheme ? "#b800aa" : "#6b0f5c",
     "--theme-accent-dark": isDefaultTheme ? "#8f147b" : "#0f5d22",
-    "--theme-surface": isDefaultTheme ? "#fff0fc" : "#f7fde3",
+    "--theme-surface": isDefaultTheme ? "#fff0fc" : "#fff0fc",
     "--theme-border": isDefaultTheme ? "#f4a8eb" : "#d8e8a4",
-    "--theme-text": isDefaultTheme ? "#641052" : "#284a2e",
-    "--theme-muted": isDefaultTheme ? "#72506b" : "#48654f",
+    "--theme-text": isDefaultTheme ? "#641052" : "#3d2a39",
+    "--theme-muted": isDefaultTheme ? "#72506b" : "#5a3a54",
     "--theme-strong": isDefaultTheme ? "#4d0e40" : "#0b2d16",
     "--theme-hover": isDefaultTheme ? "#ffe4fa" : "#eff8d0",
     "--theme-highlight": isDefaultTheme ? "#bff2ec" : "#ffef8d",
-  } as CSSProperties;
+  }) as CSSProperties;
   const minDeliveryDate = useMemo(
     () => getMinDeliveryDate(businessStatus.minimumLeadHours),
     [businessStatus.minimumLeadHours]
@@ -487,7 +500,7 @@ export function PedidoCheckout({
                   ? "bg-[linear-gradient(180deg,#881337,#be123c_52%,#f9a8d4)]"
                   : isDefaultTheme
                     ? "bg-[linear-gradient(180deg,#8f147b,#e800d9_52%,#bff2ec)]"
-                    : "bg-[linear-gradient(180deg,#1b5e20,#2e7d32_45%,#fdd835)]"
+                    : "bg-[linear-gradient(180deg,#6b0f5c,#2e7d32_45%,#fdd835)]"
               )}
             >
               <Image
@@ -500,7 +513,7 @@ export function PedidoCheckout({
               <div className="absolute inset-0 bg-[linear-gradient(180deg,rgba(7,32,12,0.08),rgba(7,32,12,0.22))]" />
               <div
                 className={cn(
-                  "absolute left-4 top-4 rounded-full px-3 py-1 text-[11px] font-black uppercase tracking-[0.2em] text-white",
+                  "absolute left-4 top-4 rounded-full px-3 py-1 text-xs font-black uppercase tracking-[0.2em] text-white",
                   isValentinesTheme
                     ? "bg-[#5f1029]/85"
                     : isDefaultTheme
@@ -532,7 +545,7 @@ export function PedidoCheckout({
                 <div className="flex flex-wrap items-center gap-2">
                   <span
                     className={cn(
-                      "rounded-full px-3 py-1 text-[11px] font-black uppercase tracking-[0.18em] text-white",
+                      "rounded-full px-3 py-1 text-xs font-black uppercase tracking-[0.18em] text-white",
                       isValentinesTheme
                         ? "bg-[#be123c]"
                         : isDefaultTheme
@@ -545,7 +558,7 @@ export function PedidoCheckout({
                   {isCombo ? (
                     <span
                       className={cn(
-                        "rounded-full px-3 py-1 text-[11px] font-black uppercase tracking-[0.18em]",
+                        "rounded-full px-3 py-1 text-xs font-black uppercase tracking-[0.18em]",
                         isValentinesTheme
                           ? "bg-[#ffe4ec] text-[#9f1239]"
                           : isDefaultTheme
@@ -1016,9 +1029,6 @@ export function PedidoCheckout({
               </p>
               <p className="mt-1">
                 Tipos ativos: {activeTypes} de {maxAllowedTypes}
-              </p>
-              <p className="mt-1">
-                Atendimento: de terça a sábado, das 10h às 17h. Aos domingos, das 9h às 13h. Fechamos às segundas-feiras.
               </p>
               {!businessStatus.isOpen ? (
                 <p className="mt-1 font-medium text-amber-700">

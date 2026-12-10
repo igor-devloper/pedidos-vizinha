@@ -539,14 +539,15 @@ export async function findLatestMercadoPagoPaymentByExternalReference(externalRe
     external_reference: externalReference,
     sort: "date_created",
     criteria: "desc",
-    limit: "1",
+    limit: "10",
   });
 
   const data = await mercadoPagoRequest<MercadoPagoPaymentSearchResponse>(
     `/v1/payments/search?${params.toString()}`
   );
 
-  return data.results?.[0] || null;
+  // Se alguma tentativa foi aprovada, ela vale mais do que uma tentativa mais nova que expirou.
+  return data.results?.find((payment) => payment.status === "approved") || data.results?.[0] || null;
 }
 
 export function verifyMercadoPagoWebhookSignature(request: Request, dataIdOverride?: string) {

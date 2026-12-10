@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 
 import { isValidManhiaSessionToken, MANHIA_COOKIE_NAME } from "@/lib/admin-auth";
 import { prisma } from "@/lib/db";
+import { productImageUrl } from "@/lib/product-image";
 import { slugify } from "@/lib/pedidos";
 import { type ProdutoPayloadInput, validateProdutoPayload } from "@/lib/produtos";
 
@@ -27,12 +28,14 @@ export async function GET(req: Request) {
   try {
     const produtos = await prisma.produto.findMany({
       orderBy: { createdAt: "desc" },
+      omit: { imagemBase64: true },
       include: { productType: true },
     });
 
     return NextResponse.json(
       produtos.map((produto) => ({
         ...produto,
+        imagemUrl: productImageUrl(produto),
         productTypeName: produto.productType?.name || null,
       }))
     );
@@ -66,11 +69,12 @@ export async function POST(req: Request) {
         ...validation.data,
         slug: existing ? `${slugBase}-${Date.now().toString(36)}` : slugBase,
       } as never,
+      omit: { imagemBase64: true },
       include: { productType: true },
     });
 
     return NextResponse.json(
-      { ...produto, productTypeName: produto.productType?.name || null },
+      { ...produto, imagemUrl: productImageUrl(produto), productTypeName: produto.productType?.name || null },
       { status: 201 }
     );
   } catch (error) {

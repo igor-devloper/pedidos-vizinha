@@ -13,6 +13,7 @@ import {
   type StoreSettingsData,
 } from "@/components/manhia-admin-dashboard";
 import { getStoreSettings } from "@/lib/business-hours";
+import { normalizeUnavailableFlavors } from "@/lib/flavor-availability";
 import { processPaidPedidosSideEffects } from "@/lib/pedido-service";
 import {
   processPaidCartOrdersSideEffects,
@@ -22,10 +23,12 @@ import {
 import { normalizeOperationSchedule } from "@/lib/site-config";
 import { normalizeStoreSiteTheme } from "@/lib/site-theme";
 import { MANHIA_ORDER_HISTORY_QUERY } from "@/lib/order-history";
+import { productImageUrl } from "@/lib/product-image";
 
-type ProdutoWithPromocao = Awaited<
-  ReturnType<typeof prisma.produto.findMany>
->[number] & {
+type ProdutoWithPromocao = Omit<
+  Awaited<ReturnType<typeof prisma.produto.findMany>>[number],
+  "imagemBase64"
+> & {
   emPromocao?: boolean;
   productType?: { name: string } | null;
 };
@@ -34,6 +37,7 @@ async function getProdutos(): Promise<ProdutoAdmin[]> {
   try {
     const produtos = (await prisma.produto.findMany({
       orderBy: { createdAt: "desc" },
+      omit: { imagemBase64: true },
       include: { productType: true },
     })) as ProdutoWithPromocao[];
 
@@ -46,7 +50,7 @@ async function getProdutos(): Promise<ProdutoAdmin[]> {
       precoConfeiteira: produto.precoConfeiteira === null ? null : Number(produto.precoConfeiteira),
       quantidadeMinimaConfeiteira: produto.quantidadeMinimaConfeiteira,
       ativoConfeiteira: produto.ativoConfeiteira,
-      imagemBase64: produto.imagemBase64,
+      imagemUrl: productImageUrl(produto),
       categoria: produto.categoria as "CENTO" | "LANCHONETE" | "COMBO",
       productTypeId: produto.productTypeId,
       productTypeName: produto.productType?.name || null,
@@ -241,6 +245,7 @@ export default async function ManhiaPage() {
       initialProductTypes={productTypes}
       initialCupons={cupons}
       initialSettings={initialSettings}
+      initialUnavailableFlavors={normalizeUnavailableFlavors(settingsRaw.unavailableFlavors)}
     />
   );
 }

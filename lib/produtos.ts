@@ -69,7 +69,7 @@ export function normalizeComboItens(value: unknown): ComboItem[] {
     .filter((item): item is ComboItem => Boolean(item));
 }
 
-export function validateProdutoPayload(body: ProdutoPayloadInput) {
+export function validateProdutoPayload(body: ProdutoPayloadInput, options: { imagemOpcional?: boolean } = {}) {
   const nome = body.nome?.trim() || "";
   const descricao = body.descricao?.trim() || "";
   const preco = Number(body.preco);
@@ -110,7 +110,9 @@ export function validateProdutoPayload(body: ProdutoPayloadInput) {
     return { error: "Informe o percentual de desconto da promoção." };
   }
 
-  if (!imagemBase64.startsWith("data:image/")) {
+  const mantemImagemAtual = Boolean(options.imagemOpcional) && !imagemBase64;
+
+  if (!mantemImagemAtual && !imagemBase64.startsWith("data:image/")) {
     return { error: "Envie uma imagem válida para o produto." };
   }
 
@@ -134,7 +136,7 @@ export function validateProdutoPayload(body: ProdutoPayloadInput) {
         precoConfeiteira: precoConfeiteira === null ? null : Number(precoConfeiteira.toFixed(2)),
         quantidadeMinimaConfeiteira,
         ativoConfeiteira,
-        imagemBase64,
+        imagemBase64: imagemBase64 || undefined,
         categoria,
         productTypeId,
         totalUnidades,
@@ -170,7 +172,7 @@ export function validateProdutoPayload(body: ProdutoPayloadInput) {
       precoConfeiteira: precoConfeiteira === null ? null : Number(precoConfeiteira.toFixed(2)),
       quantidadeMinimaConfeiteira,
       ativoConfeiteira,
-      imagemBase64,
+      imagemBase64: imagemBase64 || undefined,
       categoria,
       productTypeId,
       totalUnidades,
@@ -193,4 +195,26 @@ export function getProdutoComboItens(produto: { comboItens?: unknown }): ComboIt
 
 export function isComboProduto(produto: { categoria?: unknown; comboItens?: unknown }): boolean {
   return produto.categoria === "COMBO" && getProdutoComboItens(produto).length > 0;
+}
+
+/**
+ * Texto do produto em linguagem simples. Descrições antigas dizem "por cento de salgado"
+ * quando querem dizer "a cada lote de salgados"; aqui a frase é corrigida na exibição.
+ */
+export function cleanProductDescription(description: string, lotSize?: number | null) {
+  const lot = lotSize && lotSize > 0 ? `a cada ${lotSize} salgados` : "a cada lote de salgados";
+  return description.replace(/por\s+cento\s+de\s+salgados?/gi, lot).trim();
+}
+
+/**
+ * Resumo curto da descrição. Descrições antigas misturam texto com a lista de sabores e as regras
+ * ("Cento de fritos: - Pastel - Coxinha Obs: ..."), que a página já mostra em campos próprios
+ * (e atualizados). Mantém só a frase inicial e some se for igual ao nome do produto.
+ */
+export function shortProductDescription(description: string, productName: string, lotSize?: number | null) {
+  const cleaned = cleanProductDescription(description, lotSize);
+  const cut = cleaned.split(/:\s*-|\s-\s|\bObs\b/i)[0].replace(/[:\s]+$/, "").trim();
+  if (cut.length < 3) return "";
+  const normalize = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+  return normalize(cut) === normalize(productName) ? "" : cut;
 }

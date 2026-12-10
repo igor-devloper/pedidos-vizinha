@@ -1,6 +1,7 @@
 ﻿import { PedidoStatus, Prisma, type Pedido, type PedidoItem } from "@prisma/client";
 
 import { prisma } from "@/lib/db";
+import { decidePaymentTransition } from "@/lib/order-payment-transition";
 import {
   createMercadoPagoPreference,
   findLatestMercadoPagoPaymentByExternalReference,
@@ -73,7 +74,7 @@ export async function getPedidoForView(idOrCode: string) {
     },
     include: {
       itens: true,
-      produto: true,
+      produto: { omit: { imagemBase64: true } },
     },
   });
 }
@@ -464,14 +465,37 @@ export async function handleMercadoPagoPaymentUpdate({
       : pedido.status === PedidoStatus.PAGO && pedido.mpPaymentId === paymentId;
     if (alreadyApplied) return pedido;
   }
-  const nextStatus =
-    isBalancePayment
-      ? pedido.status
-      : status === "approved"
-        ? PedidoStatus.PAGO
-        : ["cancelled", "refunded", "charged_back"].includes(status)
+  let nextStatus: PedidoStatus = pedido.status;
+  if (!isBalancePayment) {
+    if (status === "approved") {
+      nextStatus = PedidoStatus.PAGO;
+    } else {
+      // Tentativa antiga/expirada/recusada nunca derruba uma encomenda já paga ou em andamento.
+      const decision = decidePaymentTransition({
+        current:
+          pedido.status === PedidoStatus.CANCELADO
+            ? "CANCELLED"
+            : pedido.status === PedidoStatus.PENDENTE_PAGAMENTO
+              ? "PENDING"
+              : "PAID",
+        currentPaymentId: pedido.mpPaymentId,
+        paymentId,
+        paymentStatus: status,
+      });
+      if (decision.change) {
+        nextStatus = decision.next === "CANCELLED"
           ? PedidoStatus.CANCELADO
-          : pedido.status;
+          : decision.next === "PENDING"
+            ? PedidoStatus.PENDENTE_PAGAMENTO
+            : PedidoStatus.PAGO;
+      } else {
+        console.info("[MP webhook] Evento de pagamento não altera a encomenda", {
+          pedidoId: pedido.id, status: pedido.status, paymentId, paymentStatus: status, reason: decision.reason,
+        });
+        return pedido;
+      }
+    }
+  }
   const webhookPayload =
     payload === undefined
       ? pedido.mpWebhookPayload === null
@@ -620,7 +644,7 @@ export async function updatePedidoStatus(id: string, status: PedidoStatus) {
     },
     include: {
       itens: true,
-      produto: true,
+      produto: { omit: { imagemBase64: true } },
     },
   } as never);
 
@@ -666,7 +690,7 @@ export async function updatePedidoStatus(id: string, status: PedidoStatus) {
         } as never,
         include: {
           itens: true,
-          produto: true,
+          produto: { omit: { imagemBase64: true } },
         },
       } as never);
     }

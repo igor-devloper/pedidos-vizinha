@@ -2,10 +2,11 @@ import { prisma } from "@/lib/db";
 import {
   BUSINESS_RULES,
   DEFAULT_OPERATION_SCHEDULE,
-  getScheduleForWeekday,
+  getScheduleForDate,
   normalizeOperationSchedule,
   type BusinessScheduleByWeekday,
 } from "@/lib/site-config";
+import { normalizeUnavailableFlavors } from "@/lib/flavor-availability";
 import { normalizeStoreSiteTheme } from "@/lib/site-theme";
 
 const BUSINESS_TIME_ZONE = "America/Sao_Paulo";
@@ -91,7 +92,7 @@ export function getBusinessHoursStatus(
   const businessTime = getBusinessTimeParts(now);
   const weekday = getBusinessWeekday(now);
   const normalizedSchedule = normalizeOperationSchedule(operationSchedule);
-  const schedule = getScheduleForWeekday(normalizedSchedule, weekday);
+  const schedule = getScheduleForDate(normalizedSchedule, getBusinessDateKey(now), weekday);
 
   if (!schedule) {
     return {
@@ -134,6 +135,15 @@ export async function getStoreSettings() {
   });
 }
 
+/** Sabores que acabaram hoje (grade do painel). Lista vazia = tudo disponível. */
+export async function getUnavailableFlavors() {
+  const row = await prisma.storeSettings.findUnique({
+    where: { id: "singleton" },
+    select: { unavailableFlavors: true },
+  });
+  return normalizeUnavailableFlavors(row?.unavailableFlavors);
+}
+
 /**
  * Verifica se a loja está aberta considerando tanto o horário de funcionamento
  * quanto o toggle manual do painel.
@@ -149,6 +159,7 @@ export async function getFullStoreStatus(now = new Date()) {
       minimumLeadHours: settings.minimumLeadHours,
       allowMultipleOrdersPerSlot: settings.allowMultipleOrdersPerSlot,
       operationSchedule,
+      unavailableFlavors: settings.unavailableFlavors,
       siteTheme: normalizeStoreSiteTheme(settings.siteTheme),
       featuredProductId: settings.featuredProductId,
       message: "A loja está fechada no momento. Volte em breve!",
@@ -161,6 +172,7 @@ export async function getFullStoreStatus(now = new Date()) {
     minimumLeadHours: settings.minimumLeadHours,
     allowMultipleOrdersPerSlot: settings.allowMultipleOrdersPerSlot,
     operationSchedule,
+    unavailableFlavors: settings.unavailableFlavors,
     siteTheme: normalizeStoreSiteTheme(settings.siteTheme),
     featuredProductId: settings.featuredProductId,
     message: hoursStatus.isOpen

@@ -2,6 +2,7 @@ import { prisma } from "@/lib/db";
 import { acceptPaidCartOrder } from "@/lib/cart-order-service";
 import { findLatestMercadoPagoPaymentByExternalReference } from "@/lib/mercado-pago";
 import { getPaymentAuditEvent, getStatusAuditEvent, recordOrderEvent } from "@/lib/order-audit";
+import { decidePaymentTransition } from "@/lib/order-payment-transition";
 import { formatCurrency } from "@/lib/pedidos";
 import { sendWhatsappText } from "@/lib/whatsapp";
 
@@ -110,6 +111,27 @@ export async function applyCartOrderPayment(payment: MercadoPagoCartPayment) {
       balance: isBalancePayment,
     });
     return prisma.order.findUnique({ where: { id: current.id }, include: { items: true } });
+  }
+  if (!isBalancePayment && payment.status !== "approved") {
+    // Nunca deixa uma tentativa antiga/expirada/recusada derrubar um pedido já pago.
+    const decision = decidePaymentTransition({
+      current: current.status === "PAID" || current.status === "READY" || current.status === "DELIVERED"
+        ? "PAID"
+        : current.status === "CANCELLED" ? "CANCELLED" : "PENDING",
+      currentPaymentId: current.mercadoPagoPaymentId,
+      paymentId: String(payment.id),
+      paymentStatus: payment.status,
+    });
+    if (!decision.change) {
+      console.info("[MP webhook] Evento de pagamento não altera o pedido", {
+        orderId: current.id,
+        orderStatus: current.status,
+        paymentId: String(payment.id),
+        paymentStatus: payment.status,
+        reason: decision.reason,
+      });
+      return prisma.order.findUnique({ where: { id: current.id }, include: { items: true } });
+    }
   }
   const shouldProvision = payment.status === "approved" &&
     (isBalancePayment ? !current.saldoPagoAt : current.status !== "PAID");

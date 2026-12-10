@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import {
   CheckCheck,
   ChefHat,
+  CalendarDays,
   Clock,
   ChartNoAxesCombined,
   Copy,
@@ -54,12 +55,15 @@ import { type ComboItem, type ProductCategory } from "@/lib/produtos";
 import { normalizeSaboresList } from "@/lib/sabores";
 import type { StoreSiteTheme } from "@/lib/site-theme";
 import { cn } from "@/lib/utils";
+import { ManhiaWhatsappStatus } from "@/components/manhia-whatsapp-status";
 import {
   formatCurrency,
   formatDateTime,
   getPedidoStatusMeta,
 } from "@/lib/pedidos";
-import type { BusinessScheduleByWeekday, WeekdayIndex } from "@/lib/site-config";
+import type { BusinessScheduleByWeekday, OperationSchedule, WeekdayIndex } from "@/lib/site-config";
+import { HojePanel } from "@/components/manhia/hoje-panel";
+import { SpecialDatesEditor } from "@/components/manhia/special-dates";
 
 export type ProdutoAdmin = {
   id: string;
@@ -70,7 +74,7 @@ export type ProdutoAdmin = {
   precoConfeiteira: string | number | null;
   quantidadeMinimaConfeiteira: number | null;
   ativoConfeiteira: boolean;
-  imagemBase64: string;
+  imagemUrl: string;
   categoria: ProductCategory;
   productTypeId: string | null;
   productTypeName: string | null;
@@ -188,7 +192,7 @@ export type StoreSettingsData = {
   isOpen: boolean;
   minimumLeadHours: number;
   allowMultipleOrdersPerSlot: boolean;
-  operationSchedule: BusinessScheduleByWeekday;
+  operationSchedule: OperationSchedule;
   siteTheme: StoreSiteTheme;
   featuredProductId: string | null;
   motorcycleCourierPhone: string | null;
@@ -230,16 +234,16 @@ function OrderEditFlavorPicker({
   const total = flavors.reduce((sum, item) => sum + Number(item.quantidade || 0), 0);
   const maxTypes = product.maxTiposSalgado;
   return (
-    <div className="mt-3 rounded-[1.35rem] border border-[#f4a8eb] bg-white p-3 sm:p-4">
-      <div className="flex items-center justify-between gap-3"><p className="text-base font-bold text-[#641052]">Sabores do pedido</p><p className="text-sm font-bold text-[#72506b]">{total}/{product.totalUnidades} un</p></div>
+    <div className="mt-3 rounded-[1.35rem] border border-brand-line bg-white p-3 sm:p-4">
+      <div className="flex items-center justify-between gap-3"><p className="text-base font-bold text-brand-dark">Sabores do pedido</p><p className="text-sm font-bold text-[#72506b]">{total}/{product.totalUnidades} un</p></div>
       <div className="mt-3 space-y-2">
-        {flavors.map((flavor, index) => <div key={index} className="grid gap-3 rounded-[1.1rem] bg-[#fff0fc] p-3 sm:grid-cols-[minmax(0,1fr)_130px_auto]">
-          <div className="space-y-1"><label className="text-sm font-medium text-[#641052]">Tipo de salgado {index + 1}</label><Select value={flavor.tipo} onValueChange={(tipo) => onChange(flavors.map((item, itemIndex) => itemIndex === index ? { ...item, tipo } : item))}><SelectTrigger className="border-[#f4a8eb] bg-white"><SelectValue placeholder="Selecione o salgado" /></SelectTrigger><SelectContent>{product.saboresSugeridos.map((sabor) => <SelectItem key={sabor} value={sabor}>{sabor}</SelectItem>)}</SelectContent></Select></div>
-          <div className="space-y-1"><label className="text-sm font-medium text-[#641052]">Quantidade</label><Input type="number" min="0" value={flavor.quantidade} onChange={(event) => onChange(flavors.map((item, itemIndex) => itemIndex === index ? { ...item, quantidade: event.target.value } : item))} className="border-[#f4a8eb] bg-white text-center font-bold" /></div>
-          <Button type="button" variant="outline" className="self-end border-[#f4a8eb] text-[#e000cf] hover:bg-[#fff0fc]" disabled={flavors.length <= 1} onClick={() => onChange(flavors.filter((_, itemIndex) => itemIndex !== index))}>− Remover</Button>
+        {flavors.map((flavor, index) => <div key={index} className="grid gap-3 rounded-[1.1rem] bg-brand-soft p-3 sm:grid-cols-[minmax(0,1fr)_130px_auto]">
+          <div className="space-y-1"><label className="text-sm font-medium text-brand-dark">Tipo de salgado {index + 1}</label><Select value={flavor.tipo} onValueChange={(tipo) => onChange(flavors.map((item, itemIndex) => itemIndex === index ? { ...item, tipo } : item))}><SelectTrigger className="border-brand-line bg-white"><SelectValue placeholder="Selecione o salgado" /></SelectTrigger><SelectContent>{product.saboresSugeridos.map((sabor) => <SelectItem key={sabor} value={sabor}>{sabor}</SelectItem>)}</SelectContent></Select></div>
+          <div className="space-y-1"><label className="text-sm font-medium text-brand-dark">Quantidade</label><Input type="number" min="0" value={flavor.quantidade} onChange={(event) => onChange(flavors.map((item, itemIndex) => itemIndex === index ? { ...item, quantidade: event.target.value } : item))} className="border-brand-line bg-white text-center font-bold" /></div>
+          <Button type="button" variant="outline" className="self-end border-brand-line text-[#e000cf] hover:bg-brand-soft" disabled={flavors.length <= 1} onClick={() => onChange(flavors.filter((_, itemIndex) => itemIndex !== index))}>− Remover</Button>
         </div>)}
       </div>
-      <div className="mt-3 flex items-center justify-between gap-3"><p className="text-sm text-[#72506b]">Máximo de {maxTypes} tipos para este item.</p><Button type="button" variant="outline" disabled={flavors.length >= maxTypes} onClick={() => onChange([...flavors, { tipo: "", quantidade: "0" }])} className="rounded-full border-[#f4a8eb] text-[#e000cf] hover:bg-[#fff0fc]">＋ Tipo</Button></div>
+      <div className="mt-3 flex items-center justify-between gap-3"><p className="text-sm text-[#72506b]">Máximo de {maxTypes} tipos para este item.</p><Button type="button" variant="outline" disabled={flavors.length >= maxTypes} onClick={() => onChange([...flavors, { tipo: "", quantidade: "0" }])} className="rounded-full border-brand-line text-[#e000cf] hover:bg-brand-soft">＋ Tipo</Button></div>
     </div>
   );
 }
@@ -325,15 +329,15 @@ const KANBAN_COLUMNS = [
     status: "PAGO",
     title: "Aceitos",
     description: "Pedidos pagos para preparar.",
-    accent: "border-[#b7d78a] bg-[#f7fde7]",
+    accent: "border-[#b7d78a] bg-brand-soft",
     badge: "border-[#8fbd55] bg-[#e9f7cc] text-[#1f6b2c]",
   },
   {
     status: "PRONTO",
     title: "Prontos",
     description: "Aguardando retirada ou entrega.",
-    accent: "border-[#f0cf62] bg-[#fff8d9]",
-    badge: "border-[#e5bd35] bg-[#fff1a8] text-[#735600]",
+    accent: "border-[#f0cf62] bg-notice/40",
+    badge: "border-[#e5bd35] bg-notice text-notice-ink",
   },
   {
     status: "ENTREGUE",
@@ -461,6 +465,64 @@ function getNextSimpleOrderStatus(status: SimpleOrderAdmin["status"]) {
   return null;
 }
 
+const ORDER_STATUS_UI: Record<SimpleOrderAdmin["status"], { label: string; className: string }> = {
+  PENDING: { label: "Aguardando pagamento", className: "border-amber-700 bg-notice/60 text-notice-ink" },
+  PAID: { label: "Pago", className: "border-emerald-700 bg-emerald-100 text-open" },
+  READY: { label: "Pronto", className: "border-sky-700 bg-sky-100 text-sky-950" },
+  DELIVERED: { label: "Entregue", className: "border-slate-600 bg-brand-soft text-ink" },
+  CANCELLED: { label: "Cancelado", className: "border-red-700 bg-red-100 text-closed" },
+};
+
+const ORDER_SOURCE_UI: Record<SimpleOrderAdmin["source"], { label: string; className: string }> = {
+  SITE: { label: "Pelo site", className: "border-sky-700 bg-sky-50 text-sky-950" },
+  WHATSAPP: { label: "Pelo WhatsApp", className: "border-green-800 bg-green-50 text-green-950" },
+  ADMIN: { label: "Feito no painel", className: "border-slate-600 bg-brand-soft text-ink" },
+};
+
+/** Status em cor E em texto: nunca só a cor. */
+function OrderStatusBadge({ status }: { status: SimpleOrderAdmin["status"] }) {
+  const ui = ORDER_STATUS_UI[status] ?? ORDER_STATUS_UI.PENDING;
+  return <Badge className={cn("border-2 text-base", ui.className)}>{ui.label}</Badge>;
+}
+
+function OrderOriginBadge({ source, isConfeiteira, isNew }: { source: SimpleOrderAdmin["source"]; isConfeiteira?: boolean; isNew?: boolean }) {
+  const ui = ORDER_SOURCE_UI[source] ?? ORDER_SOURCE_UI.SITE;
+  return (
+    <span className="inline-flex flex-wrap items-center gap-2">
+      {isNew ? <Badge className="border-2 border-amber-800 bg-amber-300 text-notice-ink">NOVO</Badge> : null}
+      <Badge className={cn("border-2 text-base", ui.className)}>{ui.label}</Badge>
+      {isConfeiteira ? <Badge className="border-2 border-purple-800 bg-purple-50 text-purple-950">Confeiteira</Badge> : null}
+    </span>
+  );
+}
+
+/** Texto do botão que muda o pedido para a próxima etapa, em palavras claras. */
+function advanceLabel(nextStatus: string | null | undefined) {
+  if (nextStatus === "PRONTO" || nextStatus === "READY") return "Marcar como pronto";
+  if (nextStatus === "ENTREGUE" || nextStatus === "DELIVERED") return "Marcar como entregue";
+  return "Finalizado";
+}
+
+/** Dois toques curtos, sem arquivo de áudio, para avisar de pedido novo. */
+function playNewOrderSound() {
+  try {
+    const AudioContextClass = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    const context = new AudioContextClass();
+    [0, 0.35].forEach((delay) => {
+      const oscillator = context.createOscillator();
+      const gain = context.createGain();
+      oscillator.frequency.value = 880;
+      gain.gain.setValueAtTime(0.2, context.currentTime + delay);
+      gain.gain.exponentialRampToValueAtTime(0.001, context.currentTime + delay + 0.3);
+      oscillator.connect(gain).connect(context.destination);
+      oscillator.start(context.currentTime + delay);
+      oscillator.stop(context.currentTime + delay + 0.3);
+    });
+  } catch {
+    // sem áudio disponível: o aviso na tela continua
+  }
+}
+
 export function ManhiaAdminDashboard({
   initialProdutos,
   initialPedidos,
@@ -468,6 +530,7 @@ export function ManhiaAdminDashboard({
   initialProductTypes,
   initialCupons,
   initialSettings,
+  initialUnavailableFlavors,
 }: {
   initialProdutos: ProdutoAdmin[];
   initialPedidos: PedidoAdmin[];
@@ -475,9 +538,11 @@ export function ManhiaAdminDashboard({
   initialProductTypes: ProductTypeAdmin[];
   initialCupons: CupomAdmin[];
   initialSettings: StoreSettingsData;
+  initialUnavailableFlavors: string[];
 }) {
   const router = useRouter();
   const [activeTab, setActiveTab] = useState<
+    | "hoje"
     | "analise"
     | "pedidos"
     | "salgados"
@@ -485,7 +550,7 @@ export function ManhiaAdminDashboard({
     | "tipos"
     | "cupons"
     | "configuracoes"
-  >("pedidos");
+  >("hoje");
   const [produtos, setProdutos] = useState(initialProdutos);
   const [pedidos, setPedidos] = useState(initialPedidos);
   const [simpleOrders, setSimpleOrders] = useState(initialSimpleOrders);
@@ -515,6 +580,9 @@ export function ManhiaAdminDashboard({
   >(null);
   const [deletingCupomId, setDeletingCupomId] = useState<string | null>(null);
   const [statusLoadingId, setStatusLoadingId] = useState<string | null>(null);
+  const knownOrderKeys = useRef<Set<string> | null>(null);
+  const [newOrderKeys, setNewOrderKeys] = useState<string[]>([]);
+  const [soundEnabled, setSoundEnabled] = useState(false);
   const [draggedPedidoId, setDraggedPedidoId] = useState<string | null>(null);
   const [dragOverStatus, setDragOverStatus] = useState<
     "PAGO" | "PRONTO" | "ENTREGUE" | null
@@ -1002,17 +1070,53 @@ export function ManhiaAdminDashboard({
     }
   };
 
+  useEffect(() => {
+    try {
+      setSoundEnabled(window.localStorage.getItem("manhia-order-sound") === "1");
+    } catch {
+      // sem armazenamento: o som fica desligado
+    }
+  }, []);
+
+  // Avisa quando chega pedido novo (na tela, com som se a Vizinha quiser).
+  useEffect(() => {
+    const keys = [...pedidos.map((pedido) => `p:${pedido.id}`), ...simpleOrders.map((order) => `o:${order.id}`)];
+    if (knownOrderKeys.current === null) {
+      knownOrderKeys.current = new Set(keys);
+      return;
+    }
+    const known = knownOrderKeys.current;
+    const fresh = keys.filter((key) => !known.has(key));
+    if (fresh.length === 0) return;
+    fresh.forEach((key) => known.add(key));
+    setNewOrderKeys((current) => [...current, ...fresh]);
+    toast.success(fresh.length === 1 ? "Chegou um pedido novo!" : `Chegaram ${fresh.length} pedidos novos!`, { duration: 15000 });
+    if (soundEnabled) playNewOrderSound();
+  }, [pedidos, simpleOrders, soundEnabled]);
+
   const handlePollingPedidos = useEffectEvent(() => {
     void refreshPedidos();
   });
 
   useEffect(() => {
+    // So atualiza com a aba visivel (aba esquecida em segundo plano nao deve consultar o
+    // historico inteiro o dia todo) e ao voltar para a aba.
     const interval = window.setInterval(() => {
-      handlePollingPedidos();
-    }, 20000);
+      if (document.visibilityState === "visible") handlePollingPedidos();
+    }, 30000);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") handlePollingPedidos();
+    };
+    document.addEventListener("visibilitychange", onVisible);
 
-    return () => window.clearInterval(interval);
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
   }, []);
+
+  // Foto escolhida agora ou, na edicao, a que o produto ja tem.
+  const previewImage = form.imagemBase64 || produtos.find((produto) => produto.id === editingId)?.imagemUrl || "";
 
   const resetForm = () => {
     setForm(EMPTY_FORM);
@@ -1131,7 +1235,7 @@ export function ManhiaAdminDashboard({
             precoConfeiteira: form.precoConfeiteira === "" ? null : form.precoConfeiteira,
             quantidadeMinimaConfeiteira: form.quantidadeMinimaConfeiteira === "" ? null : form.quantidadeMinimaConfeiteira,
             ativoConfeiteira: form.ativoConfeiteira,
-            imagemBase64: form.imagemBase64,
+            imagemBase64: form.imagemBase64 || undefined,
             categoria: form.categoria,
             productTypeId: form.productTypeId || null,
             totalUnidades: form.totalUnidades,
@@ -1194,7 +1298,7 @@ export function ManhiaAdminDashboard({
       precoConfeiteira: produto.precoConfeiteira === null ? "" : Number(produto.precoConfeiteira).toFixed(2),
       quantidadeMinimaConfeiteira: produto.quantidadeMinimaConfeiteira === null ? "" : String(produto.quantidadeMinimaConfeiteira),
       ativoConfeiteira: produto.ativoConfeiteira,
-      imagemBase64: produto.imagemBase64,
+      imagemBase64: "",
       categoria: produto.categoria,
       productTypeId: produto.productTypeId || "",
       totalUnidades: String(produto.totalUnidades),
@@ -1860,108 +1964,111 @@ export function ManhiaAdminDashboard({
   };
 
   return (
-    <main className="min-h-screen bg-[linear-gradient(180deg,#f7fde7,#fffaf3_42%,#eef8db)] px-3 py-4 sm:px-6 sm:py-6 lg:px-8">
-      <div className="mx-auto flex max-w-7xl flex-col gap-6">
-        <header className="overflow-hidden rounded-[1.4rem] border border-[#d6e7a2] bg-white shadow-sm">
-          <div className="grid gap-0 lg:grid-cols-[280px_1fr]">
-            <div className="bg-[#0b3d18] p-5 text-white">
-              <Badge className="border-[#f4d330] bg-[#f4d330] text-[#0b3d18]">
-                Painel da vizinha
-              </Badge>
-              <h1 className="mt-3 text-2xl font-bold tracking-normal">
-                Operação
-              </h1>
-              <p className="mt-2 text-sm leading-6 text-white/72">
-                Pedidos, produtos e funcionamento no mesmo painel.
+    <div className="min-h-dvh bg-cream pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+      <header className="sticky top-0 z-30 border-b border-border bg-white pt-[env(safe-area-inset-top)] backdrop-blur">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-3 py-2 sm:px-6 lg:px-8">
+          <div className="flex min-w-0 items-center gap-3">
+            <span className="relative size-10 shrink-0 overflow-hidden rounded-full border border-border bg-white">
+              <Image src="/vizinha-logo.png" alt="" fill sizes="40px" className="object-cover" />
+            </span>
+            <div className="min-w-0">
+              <h1 className="truncate text-lg font-extrabold leading-tight text-ink">Painel da Vizinha</h1>
+              <p className="flex items-center gap-1.5 text-sm font-semibold text-ink-muted">
+                <span aria-hidden="true" className={cn("size-2 rounded-full", settings.isOpen ? "bg-open" : "bg-closed")} />
+                {settings.isOpen ? "Recebendo pedidos" : "Pedidos de hoje pausados"}
               </p>
-            </div>
-
-            <div className="flex flex-wrap items-center justify-end gap-3 p-4">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => void openMessageDialog()}
-                className="rounded-full border-[#d6e7a2] text-[#1b5e20] hover:bg-[#f7fde7]"
-              >
-                <MessageCircle className="mr-2 h-4 w-4" />
-                Enviar mensagem
-              </Button>
-              <Button
-                type="button"
-                disabled={savingSettings}
-                onClick={() =>
-                  void handleSaveSettings({ isOpen: !settings.isOpen })
-                }
-                className={cn(
-                  "rounded-full px-5 text-white",
-                  settings.isOpen
-                    ? "bg-rose-600 hover:bg-rose-700"
-                    : "bg-[#1b7f31] hover:bg-[#156326]",
-                )}
-              >
-                {settings.isOpen ? "Fechar loja" : "Abrir loja"}
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={handleLogout}
-                className="rounded-full border-[#d6e7a2] text-[#1b5e20] hover:bg-[#f7fde7]"
-              >
-                <LogOut className="mr-2 h-4 w-4" />
-                Sair
-              </Button>
             </div>
           </div>
 
-          <nav className="grid grid-cols-3 border-t border-[#e4edc9] bg-white sm:grid-cols-7">
+          <div className="flex shrink-0 items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => void openMessageDialog()}
+              aria-label="Enviar mensagem"
+              className="h-11 rounded-full border-border px-3 text-brand hover:bg-brand-soft sm:px-4"
+            >
+              <MessageCircle className="size-5 sm:mr-2" aria-hidden="true" />
+              <span className="hidden font-bold sm:inline">Enviar mensagem</span>
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={handleLogout}
+              aria-label="Sair"
+              className="h-11 rounded-full border-border px-3 text-brand hover:bg-brand-soft sm:px-4"
+            >
+              <LogOut className="size-5 sm:mr-2" aria-hidden="true" />
+              <span className="hidden font-bold sm:inline">Sair</span>
+            </Button>
+          </div>
+        </div>
+
+        <nav aria-label="Seções do painel" className="mx-auto max-w-7xl">
+          <div role="tablist" className="flex snap-x gap-1 overflow-x-auto px-2 pb-2 [scrollbar-width:none] sm:px-5 lg:px-7 [&::-webkit-scrollbar]:hidden">
             {[
-              { id: "analise" as const, label: "Análise", icon: ChartNoAxesCombined },
+              { id: "hoje" as const, label: "Hoje", icon: CalendarDays },
               { id: "pedidos" as const, label: "Pedidos", icon: ShoppingBag },
-              { id: "salgados" as const, label: "Salgados", icon: ChefHat },
+              { id: "salgados" as const, label: "Produção", icon: ChefHat },
               { id: "produtos" as const, label: "Produtos", icon: CheckCheck },
-              { id: "tipos" as const, label: "Tipos", icon: FerrisWheel },
               { id: "cupons" as const, label: "Cupons", icon: TicketPercent },
-              {
-                id: "configuracoes" as const,
-                label: "Operação",
-                icon: SlidersHorizontal,
-              },
+              { id: "tipos" as const, label: "Tipos", icon: FerrisWheel },
+              { id: "analise" as const, label: "Análise", icon: ChartNoAxesCombined },
+              { id: "configuracoes" as const, label: "Operação", icon: SlidersHorizontal },
             ].map((item) => {
               const Icon = item.icon;
+              const selected = activeTab === item.id;
 
               return (
                 <button
                   key={item.id}
                   type="button"
+                  role="tab"
+                  aria-selected={selected}
                   onClick={() => {
                     setActiveTab(item.id);
+                    window.scrollTo({ top: 0 });
                   }}
                   className={cn(
-                    "flex h-14 items-center justify-center gap-1.5 border-b border-r border-[#e4edc9] px-2 text-[11px] font-bold uppercase tracking-wide transition sm:gap-2 sm:border-b-0 sm:text-sm",
-                    activeTab === item.id
-                      ? "bg-[#fff3a8] text-[#0b3d18]"
-                      : "bg-white text-[#48654f] hover:bg-[#f7fde7]",
+                    "flex h-12 shrink-0 snap-start items-center gap-2 rounded-full px-4 text-base font-bold transition-colors duration-150 active:scale-[0.97]",
+                    selected ? "bg-brand text-white" : "text-ink-muted hover:bg-brand-soft hover:text-brand",
                   )}
                 >
-                  <Icon className="h-4 w-4" />
+                  <Icon className="size-5" aria-hidden="true" />
                   {item.label}
                 </button>
               );
             })}
-          </nav>
-        </header>
+          </div>
+        </nav>
+      </header>
 
-        {activeTab === "analise" ? (
+      <div className="mx-auto flex max-w-7xl flex-col gap-6 px-3 py-5 sm:px-6 lg:px-8">
+        {activeTab === "hoje" ? (
+          <HojePanel
+            produtos={produtos}
+            initialUnavailable={initialUnavailableFlavors}
+            isOpen={settings.isOpen}
+            schedule={settings.operationSchedule}
+            savingSettings={savingSettings}
+            onToggleStore={() => void handleSaveSettings({ isOpen: !settings.isOpen })}
+            onSaveSchedule={(next) => handleSaveSettings({ operationSchedule: next })}
+            onOpenOperation={() => {
+              setActiveTab("configuracoes");
+              window.scrollTo({ top: 0 });
+            }}
+          />
+        ) : activeTab === "analise" ? (
           <section className="space-y-4">
-            <div className="rounded-[2rem] border border-[#d6e7a2] bg-white/95 p-5 shadow-lg shadow-green-900/5">
-              <p className="text-xs font-bold uppercase tracking-wide text-[#618038]">Visão geral</p>
-              <h2 className="mt-2 text-3xl font-bold text-[#0b3d18]">Análise da operação</h2>
-              <p className="mt-2 text-sm text-[#48654f]">Indicadores consolidados dos pedidos e da loja.</p>
+            <div className="rounded-2xl border border-border bg-white p-5">
+              <p className="text-sm font-semibold text-ink-muted">Visão geral</p>
+              <h2 className="mt-2 text-3xl font-bold text-ink">Análise da operação</h2>
+              <p className="mt-2 text-sm text-ink-muted">Indicadores consolidados dos pedidos e da loja.</p>
               <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                <div><label className="text-xs font-bold uppercase text-[#618038]">Data inicial</label><Input type="date" value={analyticsStartDate} onChange={(event) => setAnalyticsStartDate(event.target.value)} className="mt-1 border-[#d6e7a2] bg-white" /></div>
-                <div><label className="text-xs font-bold uppercase text-[#618038]">Data final</label><Input type="date" value={analyticsEndDate} onChange={(event) => setAnalyticsEndDate(event.target.value)} className="mt-1 border-[#d6e7a2] bg-white" /></div>
-                <div><label className="text-xs font-bold uppercase text-[#618038]">Status</label><Select value={analyticsStatus} onValueChange={setAnalyticsStatus}><SelectTrigger className="mt-1 w-full border-[#d6e7a2] bg-white"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="TODOS">Todos</SelectItem>{PEDIDO_STATUS_OPTIONS.map((status) => <SelectItem key={status} value={status}>{getPedidoStatusMeta(status).label}</SelectItem>)}</SelectContent></Select></div>
-                <div><label className="text-xs font-bold uppercase text-[#618038]">Produto</label><Select value={analyticsProduct} onValueChange={setAnalyticsProduct}><SelectTrigger className="mt-1 w-full border-[#d6e7a2] bg-white"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="TODOS">Todos</SelectItem>{Array.from(new Set(produtos.map((produto) => produto.nome))).map((nome) => <SelectItem key={nome} value={nome}>{nome}</SelectItem>)}</SelectContent></Select></div>
+                <div><label className="text-sm font-semibold text-ink-muted">Data inicial</label><Input type="date" value={analyticsStartDate} onChange={(event) => setAnalyticsStartDate(event.target.value)} className="mt-1 border-border bg-white" /></div>
+                <div><label className="text-sm font-semibold text-ink-muted">Data final</label><Input type="date" value={analyticsEndDate} onChange={(event) => setAnalyticsEndDate(event.target.value)} className="mt-1 border-border bg-white" /></div>
+                <div><label className="text-sm font-semibold text-ink-muted">Status</label><Select value={analyticsStatus} onValueChange={setAnalyticsStatus}><SelectTrigger className="mt-1 w-full border-border bg-white"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="TODOS">Todos</SelectItem>{PEDIDO_STATUS_OPTIONS.map((status) => <SelectItem key={status} value={status}>{getPedidoStatusMeta(status).label}</SelectItem>)}</SelectContent></Select></div>
+                <div><label className="text-sm font-semibold text-ink-muted">Produto</label><Select value={analyticsProduct} onValueChange={setAnalyticsProduct}><SelectTrigger className="mt-1 w-full border-border bg-white"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="TODOS">Todos</SelectItem>{Array.from(new Set(produtos.map((produto) => produto.nome))).map((nome) => <SelectItem key={nome} value={nome}>{nome}</SelectItem>)}</SelectContent></Select></div>
               </div>
             </div>
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -1973,41 +2080,41 @@ export function ManhiaAdminDashboard({
                 { label: "Provisão pendente", value: formatCurrency(analytics.provision) },
                 { label: "Taxa de cancelamento", value: `${analytics.cancellationRate.toFixed(1)}%` },
               ].map((item) => (
-                <Card key={item.label} className="border-[#d6e7a2] bg-[#fbfff0] shadow-sm">
-                  <CardHeader className="pb-2"><CardTitle className="text-xs font-bold uppercase tracking-wide text-[#618038]">{item.label}</CardTitle></CardHeader>
-                  <CardContent><p className="text-2xl font-bold text-[#0b3d18]">{item.value}</p></CardContent>
+                <Card key={item.label} className="border-border bg-cream shadow-sm">
+                  <CardHeader className="pb-2"><CardTitle className="text-sm font-semibold text-ink-muted">{item.label}</CardTitle></CardHeader>
+                  <CardContent><p className="text-2xl font-bold text-ink">{item.value}</p></CardContent>
                 </Card>
               ))}
             </div>
             <div className="grid gap-4 lg:grid-cols-2">
-              <Card className="border-[#d6e7a2]"><CardHeader><CardTitle className="text-[#0b3d18]">Pedidos por status</CardTitle></CardHeader><CardContent className="grid grid-cols-2 gap-3 sm:grid-cols-3">{PEDIDO_STATUS_OPTIONS.map((status) => <div key={status} className="rounded-xl bg-[#f7fde7] p-3"><p className="text-xs font-bold uppercase text-[#618038]">{getPedidoStatusMeta(status).label}</p><p className="mt-1 text-2xl font-bold text-[#0b3d18]">{analytics.statusCounts[status]}</p></div>)}</CardContent></Card>
-              <Card className="border-[#d6e7a2]"><CardHeader><CardTitle className="text-[#0b3d18]">Ticket por pagamento</CardTitle></CardHeader><CardContent className="space-y-3">{analytics.paymentAverages.length ? analytics.paymentAverages.map((item) => <div key={item.label} className="flex justify-between rounded-xl bg-[#f7fde7] p-3"><span className="text-[#48654f]">{item.label}</span><strong className="text-[#0b3d18]">{formatCurrency(item.average)}</strong></div>) : <p className="text-sm text-slate-500">Nenhum pedido no período.</p>}</CardContent></Card>
-              <Card className="border-[#d6e7a2]"><CardHeader><CardTitle className="text-[#0b3d18]">Top 5 por quantidade</CardTitle></CardHeader><CardContent className="space-y-3">{analytics.topQuantity.map((item, index) => <div key={item.name} className="flex justify-between border-b border-[#e4edc9] pb-2"><span className="text-[#48654f]">{index + 1}. {item.name}</span><strong className="text-[#0b3d18]">{item.quantity} un</strong></div>)}</CardContent></Card>
-              <Card className="border-[#d6e7a2]"><CardHeader><CardTitle className="text-[#0b3d18]">Top 5 por receita</CardTitle></CardHeader><CardContent className="space-y-3">{analytics.topRevenue.map((item, index) => <div key={item.name} className="flex justify-between border-b border-[#e4edc9] pb-2"><span className="text-[#48654f]">{index + 1}. {item.name}</span><strong className="text-[#0b3d18]">{formatCurrency(item.revenue)}</strong></div>)}</CardContent></Card>
+              <Card className="border-border"><CardHeader><CardTitle className="text-ink">Pedidos por status</CardTitle></CardHeader><CardContent className="grid grid-cols-2 gap-3 sm:grid-cols-3">{PEDIDO_STATUS_OPTIONS.map((status) => <div key={status} className="rounded-xl bg-brand-soft p-3"><p className="text-sm font-semibold text-ink-muted">{getPedidoStatusMeta(status).label}</p><p className="mt-1 text-2xl font-bold text-ink">{analytics.statusCounts[status]}</p></div>)}</CardContent></Card>
+              <Card className="border-border"><CardHeader><CardTitle className="text-ink">Ticket por pagamento</CardTitle></CardHeader><CardContent className="space-y-3">{analytics.paymentAverages.length ? analytics.paymentAverages.map((item) => <div key={item.label} className="flex justify-between rounded-xl bg-brand-soft p-3"><span className="text-ink-muted">{item.label}</span><strong className="text-ink">{formatCurrency(item.average)}</strong></div>) : <p className="text-sm text-ink-muted">Nenhum pedido no período.</p>}</CardContent></Card>
+              <Card className="border-border"><CardHeader><CardTitle className="text-ink">Top 5 por quantidade</CardTitle></CardHeader><CardContent className="space-y-3">{analytics.topQuantity.map((item, index) => <div key={item.name} className="flex justify-between border-b border-border pb-2"><span className="text-ink-muted">{index + 1}. {item.name}</span><strong className="text-ink">{item.quantity} un</strong></div>)}</CardContent></Card>
+              <Card className="border-border"><CardHeader><CardTitle className="text-ink">Top 5 por receita</CardTitle></CardHeader><CardContent className="space-y-3">{analytics.topRevenue.map((item, index) => <div key={item.name} className="flex justify-between border-b border-border pb-2"><span className="text-ink-muted">{index + 1}. {item.name}</span><strong className="text-ink">{formatCurrency(item.revenue)}</strong></div>)}</CardContent></Card>
             </div>
           </section>
         ) : activeTab === "pedidos" ? (
           <section className="space-y-4">
-            <div className="flex flex-col gap-3 rounded-[2rem] border border-[#d6e7a2] bg-white/95 p-5 shadow-lg shadow-green-900/5 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex flex-col gap-3 rounded-2xl border border-border bg-white p-5 sm:flex-row sm:items-center sm:justify-between">
               <div>
-                <h2 className="text-2xl font-semibold text-slate-900">
+                <h2 className="text-2xl font-semibold text-ink">
                   Fila de pedidos
                 </h2>
-                <p className="text-sm text-slate-500">
+                <p className="text-sm text-ink-muted">
                   O painel mostra pagamentos confirmados pelo webhook e permite
                   impressão manual.
                 </p>
               </div>
 
               <div className="flex flex-wrap items-center gap-3">
-                <Badge className="border-[#d6e7a2] bg-[#f7fde7] px-4 py-2 text-[#284a2e]">
+                <Badge className="border-border bg-brand-soft px-4 py-2 text-ink">
                   Impressão automatica via serviço
                 </Badge>
                 <Button
                   type="button"
                   variant="outline"
                   onClick={() => void refreshPedidos()}
-                  className="rounded-full border-[#d6e7a2] text-[#1b5e20] hover:bg-[#f7fde7]"
+                  className="rounded-full border-border text-brand hover:bg-brand-soft"
                 >
                   <RefreshCcw
                     className={cn(
@@ -2020,19 +2127,67 @@ export function ManhiaAdminDashboard({
               </div>
             </div>
 
+            <ManhiaWhatsappStatus />
+
+            <label className="flex min-h-12 cursor-pointer items-center gap-3 rounded-2xl border-2 border-brand-line bg-white p-3 text-lg font-semibold text-ink">
+              <input
+                type="checkbox"
+                checked={soundEnabled}
+                onChange={(event) => {
+                  setSoundEnabled(event.target.checked);
+                  try {
+                    window.localStorage.setItem("manhia-order-sound", event.target.checked ? "1" : "0");
+                  } catch {
+                    // sem armazenamento: vale só nesta visita
+                  }
+                  if (event.target.checked) playNewOrderSound();
+                }}
+                className="h-6 w-6 accent-[#8a0f78]"
+              />
+              Tocar um som quando chegar pedido novo
+            </label>
+
+            {newOrderKeys.length > 0 ? (
+              <section role="alert" className="rounded-3xl border-4 border-amber-600 bg-notice/40 p-5">
+                <h3 className="text-2xl font-extrabold text-notice-ink">
+                  {newOrderKeys.length === 1 ? "1 pedido novo!" : `${newOrderKeys.length} pedidos novos!`}
+                </h3>
+                <ul className="mt-3 space-y-2">
+                  {newOrderKeys.map((key) => {
+                    const order = key.startsWith("o:") ? simpleOrders.find((item) => `o:${item.id}` === key) : null;
+                    const pedido = key.startsWith("p:") ? pedidos.find((item) => `p:${item.id}` === key) : null;
+                    if (!order && !pedido) return null;
+                    return (
+                      <li key={key} className="flex flex-wrap items-center gap-2 text-lg text-notice-ink">
+                        <strong>{order ? getSimpleOrderCode(order) : pedido?.codigo}</strong>
+                        <span>{order ? order.customerName || "Cliente não informado" : pedido?.clienteNome}</span>
+                        <span className="font-bold">
+                          {formatCurrency(order ? Number(order.chargedAmount || order.totalAmount) : Number(pedido?.totalCobrado))}
+                        </span>
+                        <OrderOriginBadge source={order ? order.source : "SITE"} />
+                      </li>
+                    );
+                  })}
+                </ul>
+                <Button type="button" onClick={() => setNewOrderKeys([])} className="mt-4 h-14 rounded-full bg-amber-700 px-6 text-lg font-extrabold text-white hover:bg-amber-800">
+                  Entendi, marcar como visto
+                </Button>
+              </section>
+            ) : null}
+
             {simpleOrdersPendentes.length > 0 ? (
-              <section className="rounded-[1.6rem] border border-[#d6e7a2] bg-white/95 p-4 shadow-sm">
+              <section className="rounded-[1.6rem] border border-border bg-white p-4 shadow-sm">
                 <div className="mb-3 flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
                   <div>
-                    <h3 className="font-semibold text-slate-900">
+                    <h3 className="font-semibold text-ink">
                       Pedidos do carrinho
                     </h3>
-                    <p className="text-sm text-slate-500">
+                    <p className="text-sm text-ink-muted">
                       Pedidos recentes criados pelo novo checkout com múltiplos
                       itens.
                     </p>
                   </div>
-                  <Badge className="w-fit border-[#f4d330] bg-[#fff3a8] text-[#735600]">
+                  <Badge className="w-fit border-notice bg-notice text-notice-ink">
                     {simpleOrdersPendentes.length} pedido(s)
                   </Badge>
                 </div>
@@ -2041,51 +2196,47 @@ export function ManhiaAdminDashboard({
                   {simpleOrdersPendentes.map((order) => (
                     <article
                       key={order.id}
-                      className="rounded-2xl border border-[#e4edc9] bg-[#fbfff0] p-4"
+                      className="rounded-2xl border border-border bg-cream p-4"
                     >
                       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                         <div>
                           <div className="flex flex-wrap items-center gap-2">
-                            <span className="font-semibold text-slate-900">
+                            <span className="font-semibold text-ink">
                               Pedido{" "}
                               {order.code || order.id.slice(0, 8).toUpperCase()}
                             </span>
-                            <Badge className="border border-[#d6e7a2] bg-white text-[#0b3d18]">
-                              {order.status}
-                            </Badge>
-                            <Badge className="border border-[#d6e7a2] bg-[#eef8d2] text-[#0b3d18]">
-                              {order.source}
-                            </Badge>
+                            <OrderStatusBadge status={order.status} />
+                            <OrderOriginBadge source={order.source} isConfeiteira={order.isConfeiteira} isNew={newOrderKeys.includes(`o:${order.id}`)} />
                           </div>
-                          <p className="mt-1 text-sm text-slate-500">
+                          <p className="mt-1 text-sm text-ink-muted">
                             {order.customerName || "Cliente não informado"} -{" "}
                             {formatDateTime(
                               order.scheduledAt || order.createdAt,
                             )}
                           </p>
                           {order.customerPhone ? (
-                            <p className="mt-1 text-sm text-slate-500">
+                            <p className="mt-1 text-sm text-ink-muted">
                               {order.customerPhone}
                             </p>
                           ) : null}
                         </div>
-                        <p className="text-xl font-bold text-[#0b3d18]">
+                        <p className="text-xl font-bold text-ink">
                           {formatCurrency(
                             Number(order.chargedAmount || order.totalAmount),
                           )}
                         </p>
                       </div>
-                      <p className="mt-2 text-sm text-slate-500">
+                      <p className="mt-2 text-sm text-ink-muted">
                         Entrega/retirada:{" "}
                         {formatDateTime(order.scheduledAt || order.createdAt)}
                       </p>
-                      <p className="mt-1 text-sm text-slate-500">
+                      <p className="mt-1 text-sm text-ink-muted">
                         Total: {formatCurrency(Number(order.totalAmount))} -{" "}
                         {order.paymentMethodLabel} ({order.paymentPercentage}%
                         agora)
                       </p>
 
-                      <div className="mt-3 space-y-1 text-sm text-slate-700">
+                      <div className="mt-3 space-y-1 text-sm text-ink-muted">
                         {order.items.map((item) => (
                           <p key={item.id}>
                             {item.productName} ({item.productType}) -{" "}
@@ -2103,7 +2254,7 @@ export function ManhiaAdminDashboard({
                             onClick={() =>
                               void handleConfirmSimpleOrderManualPayment(order)
                             }
-                            className="rounded-full bg-[#188038] text-white hover:bg-[#12642c]"
+                            className="rounded-full bg-brand text-white hover:bg-brand-dark"
                           >
                             <CheckCheck className="mr-2 h-4 w-4" />
                             {statusLoadingId === order.id
@@ -2111,7 +2262,7 @@ export function ManhiaAdminDashboard({
                               : "Confirmar dinheiro"}
                           </Button>
                         ) : (
-                          <Badge className="border-emerald-200 bg-emerald-50 text-emerald-800">
+                          <Badge className="border-open/30 bg-open-soft text-open">
                             {order.status === "PAID"
                               ? "Pagamento confirmado"
                               : "Pedido cancelado"}
@@ -2125,26 +2276,26 @@ export function ManhiaAdminDashboard({
             ) : null}
 
             {pedidos.length === 0 && simpleOrders.length === 0 ? (
-              <Card className="border-[#d6e7a2] bg-white/95 shadow-lg shadow-green-900/5">
-                <CardContent className="py-10 text-center text-sm text-slate-500">
+              <Card className="border-border bg-white">
+                <CardContent className="py-10 text-center text-sm text-ink-muted">
                   Nenhum pedido recebido ainda.
                 </CardContent>
               </Card>
             ) : (
               <>
                 {pedidosPendentes.length > 0 ? (
-                  <section className="rounded-[1.6rem] border border-amber-200 bg-amber-50/80 p-4 shadow-sm">
+                  <section className="rounded-[1.6rem] border border-notice bg-notice/40/80 p-4 shadow-sm">
                     <div className="mb-3 flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
                       <div>
-                        <h3 className="font-semibold text-amber-950">
+                        <h3 className="font-semibold text-notice-ink">
                           Aguardando pagamento
                         </h3>
-                        <p className="text-sm text-amber-800">
+                        <p className="text-sm text-notice-ink">
                           Confirme aqui pedidos pagos em dinheiro ou acertados
                           fora do Mercado Pago.
                         </p>
                       </div>
-                      <Badge className="w-fit border-amber-300 bg-amber-100 text-amber-900">
+                      <Badge className="w-fit border-amber-300 bg-notice/60 text-notice-ink">
                         {pedidosPendentes.length} pendente(s)
                       </Badge>
                     </div>
@@ -2153,12 +2304,12 @@ export function ManhiaAdminDashboard({
                       {pedidosPendentes.map((pedido) => (
                         <article
                           key={pedido.id}
-                          className="rounded-2xl border border-amber-200 bg-white p-4 shadow-sm"
+                          className="rounded-2xl border border-notice bg-white p-4 shadow-sm"
                         >
                           <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                             <div>
                               <div className="flex flex-wrap items-center gap-2">
-                                <span className="font-semibold text-slate-900">
+                                <span className="font-semibold text-ink">
                                   Pedido {pedido.codigo}
                                 </span>
                                 <Badge
@@ -2169,18 +2320,18 @@ export function ManhiaAdminDashboard({
                                   {getPedidoStatusMeta(pedido.status).label}
                                 </Badge>
                               </div>
-                              <p className="mt-1 text-sm text-slate-500">
+                              <p className="mt-1 text-sm text-ink-muted">
                                 {pedido.clienteNome} -{" "}
                                 {formatDateTime(pedido.dataEntrega)}
                               </p>
-                              <p className="mt-1 text-sm text-slate-500">
+                              <p className="mt-1 text-sm text-ink-muted">
                                 {pedido.produtoNomeSnapshot} -{" "}
                                 {pedido.metodoPagamentoLabel}
                               </p>
                             </div>
                             <div className="text-left sm:text-right">
-                              <p className="text-sm text-slate-400">Valor</p>
-                              <p className="text-xl font-bold text-[#0b3d18]">
+                              <p className="text-sm text-ink-muted">Valor</p>
+                              <p className="text-xl font-bold text-ink">
                                 {formatCurrency(Number(pedido.totalCobrado))}
                               </p>
                             </div>
@@ -2192,7 +2343,7 @@ export function ManhiaAdminDashboard({
                               variant="outline"
                               disabled={printingPedidoId === pedido.id}
                               onClick={() => void handlePrint(pedido.id)}
-                              className="rounded-full border-amber-200 text-amber-800 hover:bg-amber-50"
+                              className="rounded-full border-notice text-notice-ink hover:bg-notice/40"
                             >
                               <Printer
                                 className={cn(
@@ -2211,7 +2362,7 @@ export function ManhiaAdminDashboard({
                               onClick={() =>
                                 void handleConfirmManualPayment(pedido)
                               }
-                              className="rounded-full bg-[#1b7f31] text-white hover:bg-[#156326]"
+                              className="rounded-full bg-brand text-white hover:bg-brand-dark"
                             >
                               <CheckCheck className="mr-2 h-4 w-4" />
                               {statusLoadingId === pedido.id
@@ -2226,24 +2377,24 @@ export function ManhiaAdminDashboard({
                 ) : null}
 
                 {(pedidosCancelados.length > 0 || simpleOrdersCancelados.length > 0) ? (
-                  <details className="rounded-[1.6rem] border border-slate-300 bg-slate-50/95 p-4 shadow-sm">
-                    <summary className="cursor-pointer font-semibold text-slate-900">
+                  <details className="rounded-[1.6rem] border border-border bg-cream/95 p-4 shadow-sm">
+                    <summary className="cursor-pointer font-semibold text-ink">
                       Histórico de cancelados ({pedidosCancelados.length + simpleOrdersCancelados.length})
                     </summary>
-                    <p className="mt-2 text-sm text-slate-500">
+                    <p className="mt-2 text-sm text-ink-muted">
                       Pedidos cancelados permanecem armazenados e podem ser consultados aqui.
                     </p>
                     <div className="mt-3 grid gap-2 lg:grid-cols-2">
                       {pedidosCancelados.map((pedido) => (
-                        <button key={`cancelled:pedido:${pedido.id}`} type="button" onClick={() => setSelectedPedido(pedido)} className="rounded-xl border border-slate-200 bg-white p-3 text-left">
+                        <button key={`cancelled:pedido:${pedido.id}`} type="button" onClick={() => setSelectedPedido(pedido)} className="rounded-xl border border-border bg-white p-3 text-left">
                           <strong>{pedido.codigo}</strong> · {pedido.clienteNome}
-                          <span className="block text-xs text-slate-500">Pedido legado · {formatDateTime(pedido.dataEntrega)}</span>
+                          <span className="block text-xs text-ink-muted">Pedido legado · {formatDateTime(pedido.dataEntrega)}</span>
                         </button>
                       ))}
                       {simpleOrdersCancelados.map((order) => (
-                        <button key={`cancelled:order:${order.id}`} type="button" onClick={() => setSelectedSimpleOrder(order)} className="rounded-xl border border-slate-200 bg-white p-3 text-left">
+                        <button key={`cancelled:order:${order.id}`} type="button" onClick={() => setSelectedSimpleOrder(order)} className="rounded-xl border border-border bg-white p-3 text-left">
                           <strong>{getSimpleOrderCode(order)}</strong> · {order.customerName || "Cliente não informado"}
-                          <span className="block text-xs text-slate-500">Carrinho · {formatDateTime(getSimpleOrderDate(order))}</span>
+                          <span className="block text-xs text-ink-muted">Carrinho · {formatDateTime(getSimpleOrderDate(order))}</span>
                         </button>
                       ))}
                     </div>
@@ -2261,10 +2412,10 @@ export function ManhiaAdminDashboard({
                     >
                       <div className="mb-3 flex items-center justify-between gap-3">
                         <div>
-                          <h3 className="font-semibold text-slate-900">
+                          <h3 className="font-semibold text-ink">
                             {column.title}
                           </h3>
-                          <p className="text-xs text-slate-500">
+                          <p className="text-xs text-ink-muted">
                             {column.description}
                           </p>
                         </div>
@@ -2284,30 +2435,30 @@ export function ManhiaAdminDashboard({
                             return (
                               <article
                                 key={`mobile:pedido:${pedido.id}`}
-                                className="rounded-2xl border border-[#d6e7a2] bg-white p-4 shadow-sm"
+                                className="rounded-2xl border border-border bg-white p-4 shadow-sm"
                               >
                                 <div className="flex items-start justify-between gap-3">
                                   <div className="min-w-0">
                                     <div className="flex flex-wrap items-center gap-2">
-                                      <h4 className="font-bold text-slate-900">
+                                      <h4 className="font-bold text-ink">
                                         {pedido.codigo}
                                       </h4>
                                       <Badge className={getPedidoStatusMeta(pedido.status).tone}>
                                         {getPedidoStatusMeta(pedido.status).label}
                                       </Badge>
                                     </div>
-                                    <p className="mt-1 truncate text-sm text-slate-500">
+                                    <p className="mt-1 truncate text-sm text-ink-muted">
                                       {pedido.clienteNome}
                                     </p>
                                   </div>
-                                  <p className="shrink-0 font-bold text-[#0b3d18]">
+                                  <p className="shrink-0 font-bold text-ink">
                                     {formatCurrency(Number(pedido.subtotal))}
                                   </p>
                                 </div>
-                                <p className="mt-3 text-sm text-slate-600">
+                                <p className="mt-3 text-sm text-ink-muted">
                                   {formatDateTime(pedido.dataEntrega)} • {pedido.totalUnidades} un
                                 </p>
-                                <p className="mt-1 line-clamp-2 text-xs text-slate-500">
+                                <p className="mt-1 line-clamp-2 text-xs text-ink-muted">
                                   {pedido.itens
                                     .map((item) => `${item.tipo}: ${item.quantidade}`)
                                     .join(" • ")}
@@ -2318,7 +2469,7 @@ export function ManhiaAdminDashboard({
                                     variant="outline"
                                     disabled={printingPedidoId === pedido.id}
                                     onClick={() => void handlePrint(pedido.id)}
-                                    className="rounded-full border-[#d6e7a2] text-[#1b5e20]"
+                                    className="rounded-full border-border text-brand"
                                   >
                                     <Printer className="mr-2 h-4 w-4" />
                                     Imprimir
@@ -2331,9 +2482,9 @@ export function ManhiaAdminDashboard({
                                         ? void handleUpdatePedidoStatus(pedido.id, nextStatus)
                                         : undefined
                                     }
-                                    className="rounded-full bg-[#1b7f31] text-white hover:bg-[#156326]"
+                                    className="rounded-full bg-brand text-white hover:bg-brand-dark"
                                   >
-                                    {nextStatus ? "Avançar" : "Finalizado"}
+                                    {advanceLabel(nextStatus)}
                                   </Button>
                                 </div>
                               </article>
@@ -2346,30 +2497,28 @@ export function ManhiaAdminDashboard({
                           return (
                             <article
                               key={`mobile:cart:${order.id}`}
-                              className="rounded-2xl border border-[#d6e7a2] bg-white p-4 shadow-sm"
+                              className="rounded-2xl border border-border bg-white p-4 shadow-sm"
                             >
                               <div className="flex items-start justify-between gap-3">
                                 <div className="min-w-0">
                                   <div className="flex flex-wrap items-center gap-2">
-                                    <h4 className="font-bold text-slate-900">
+                                    <h4 className="font-bold text-ink">
                                       {getSimpleOrderCode(order)}
                                     </h4>
-                                    <Badge className="border-[#d6e7a2] bg-[#f7fde7] text-[#1b5e20]">
-                                      {order.isConfeiteira ? "Confeiteira" : "Carrinho"}
-                                    </Badge>
+                                    <OrderOriginBadge source={order.source} isConfeiteira={order.isConfeiteira} isNew={newOrderKeys.includes(`o:${order.id}`)} />
                                   </div>
-                                  <p className="mt-1 truncate text-sm text-slate-500">
+                                  <p className="mt-1 truncate text-sm text-ink-muted">
                                     {order.customerName || "Cliente não informado"}
                                   </p>
                                 </div>
-                                <p className="shrink-0 font-bold text-[#0b3d18]">
+                                <p className="shrink-0 font-bold text-ink">
                                   {formatCurrency(Number(order.totalAmount))}
                                 </p>
                               </div>
-                              <p className="mt-3 text-sm text-slate-600">
+                              <p className="mt-3 text-sm text-ink-muted">
                                 {formatDateTime(getSimpleOrderDate(order))}
                               </p>
-                              <p className="mt-1 line-clamp-2 text-xs text-slate-500">
+                              <p className="mt-1 line-clamp-2 text-xs text-ink-muted">
                                 {getSimpleOrderSalgadosSummary(order)}
                               </p>
                               <div className="mt-4 grid grid-cols-2 gap-2">
@@ -2378,7 +2527,7 @@ export function ManhiaAdminDashboard({
                                   variant="outline"
                                   disabled={printingPedidoId === order.id}
                                   onClick={() => void handlePrintSimpleOrder(order.id)}
-                                  className="rounded-full border-[#d6e7a2] text-[#1b5e20]"
+                                  className="rounded-full border-border text-brand"
                                 >
                                   <Printer className="mr-2 h-4 w-4" />
                                   Imprimir
@@ -2391,9 +2540,9 @@ export function ManhiaAdminDashboard({
                                       ? void handleUpdateSimpleOrderStatus(order.id, nextStatus)
                                       : undefined
                                   }
-                                  className="rounded-full bg-[#1b7f31] text-white hover:bg-[#156326]"
+                                  className="rounded-full bg-brand text-white hover:bg-brand-dark"
                                 >
-                                  {nextStatus ? "Avançar" : "Finalizado"}
+                                  {advanceLabel(nextStatus)}
                                 </Button>
                               </div>
                             </article>
@@ -2401,7 +2550,7 @@ export function ManhiaAdminDashboard({
                         })}
 
                         {kanbanPedidosPorStatus[column.status].length === 0 ? (
-                          <p className="rounded-2xl border border-dashed border-[#b8ca91] bg-white/50 p-5 text-center text-sm text-slate-500">
+                          <p className="rounded-2xl border border-dashed border-[#c25bb4] bg-white/50 p-5 text-center text-sm text-ink-muted">
                             Sem pedidos nesta etapa.
                           </p>
                         ) : null}
@@ -2429,10 +2578,10 @@ export function ManhiaAdminDashboard({
                     >
                       <div className="mb-3 flex items-center justify-between gap-3">
                         <div>
-                          <h3 className="font-semibold text-slate-900">
+                          <h3 className="font-semibold text-ink">
                             {column.title}
                           </h3>
-                          <p className="text-sm text-slate-500">
+                          <p className="text-sm text-ink-muted">
                             {kanbanPedidosPorStatus[column.status].length}{" "}
                             pedido(s)
                           </p>
@@ -2462,20 +2611,20 @@ export function ManhiaAdminDashboard({
                             }}
                             onClick={() => setSelectedPedido(pedido)}
                             className={cn(
-                              "w-full cursor-grab rounded-2xl border border-[#d6e7a2] bg-[#fffaf3] p-3 text-left shadow-sm transition hover:border-[#f4d330] active:cursor-grabbing",
+                              "w-full cursor-grab rounded-2xl border border-border bg-cream p-3 text-left shadow-sm transition hover:border-notice active:cursor-grabbing",
                               draggedPedidoId === `pedido:${pedido.id}` &&
                                 "opacity-60",
                             )}
                           >
                             <div className="flex items-center justify-between gap-3">
-                              <span className="font-semibold text-slate-900">
+                              <span className="font-semibold text-ink">
                                 {pedido.codigo}
                               </span>
-                              <span className="text-sm font-bold text-[#f4d330]">
+                              <span className="text-sm font-bold text-brand">
                                 {formatCurrency(Number(pedido.subtotal))}
                               </span>
                             </div>
-                            <p className="mt-1 truncate text-sm text-slate-500">
+                            <p className="mt-1 truncate text-sm text-ink-muted">
                               {pedido.clienteNome} -{" "}
                               {formatDateTime(pedido.dataEntrega)}
                             </p>
@@ -2504,16 +2653,16 @@ export function ManhiaAdminDashboard({
                               setDragOverStatus(null);
                             }}
                             className={cn(
-                              "w-full cursor-grab rounded-2xl border border-[#d6e7a2] bg-[#fffaf3] p-3 text-left shadow-sm transition hover:border-[#f4d330] active:cursor-grabbing",
+                              "w-full cursor-grab rounded-2xl border border-border bg-cream p-3 text-left shadow-sm transition hover:border-notice active:cursor-grabbing",
                               draggedPedidoId === `cart:${order.id}` &&
                                 "opacity-60",
                             )}
                           >
                             <div className="flex items-center justify-between gap-3">
-                              <span className="font-semibold text-slate-900">
+                              <span className="font-semibold text-ink">
                                 {getSimpleOrderCode(order)}
                               </span>
-                              <span className="text-sm font-bold text-[#f4d330]">
+                              <span className="text-sm font-bold text-brand">
                                 {formatCurrency(
                                   Number(
                                     order.chargedAmount || order.totalAmount,
@@ -2521,18 +2670,21 @@ export function ManhiaAdminDashboard({
                                 )}
                               </span>
                             </div>
-                            <p className="mt-1 truncate text-sm text-slate-500">
+                            <p className="mt-1 truncate text-sm text-ink-muted">
                               {order.customerName || "Cliente não informado"} -{" "}
                               {formatDateTime(getSimpleOrderDate(order))}
                             </p>
-                            <p className="mt-1 text-xs font-semibold text-slate-500">Feito em: {formatDateTime(order.createdAt)}</p>
+                            <p className="mt-1 text-xs font-semibold text-ink-muted">Feito em: {formatDateTime(order.createdAt)}</p>
                             {order.fulfillmentType === "DELIVERY" ? (
                               <p className="mt-1 text-xs font-semibold text-blue-700">Entrega: {order.deliveryNeighborhood || order.deliveryAddress}{order.deliveryReference ? ` • Ref.: ${order.deliveryReference}` : ""} • {order.deliveryFeeAgreed ? formatCurrency(order.deliveryFee) : "taxa a combinar"}{order.deliveryMapsUrl ? <> • <a href={order.deliveryMapsUrl} target="_blank" rel="noreferrer" onClick={(event) => event.stopPropagation()} className="underline">abrir mapa</a></> : null}</p>
-                            ) : <p className="mt-1 text-xs font-semibold text-emerald-700">Retirada</p>}
-                            <p className="mt-1 truncate text-xs text-slate-500">
+                            ) : <p className="mt-1 text-xs font-semibold text-open">Retirada</p>}
+                            <p className="mt-1 truncate text-xs text-ink-muted">
                               {getSimpleOrderSalgadosSummary(order)}
                             </p>
-                            <p className="mt-1 truncate text-xs text-slate-400">
+                            <span className="mt-2 block">
+                              <OrderOriginBadge source={order.source} isConfeiteira={order.isConfeiteira} isNew={newOrderKeys.includes(`o:${order.id}`)} />
+                            </span>
+                            <p className="mt-1 truncate text-xs text-ink-muted">
                               Carrinho •{" "}
                               {getSimpleOrderStatusLabel(order.status)} •{" "}
                               {order.paymentMethodLabel}
@@ -2542,7 +2694,7 @@ export function ManhiaAdminDashboard({
                         })}
 
                         {kanbanPedidosPorStatus[column.status].length === 0 ? (
-                          <p className="rounded-2xl border border-dashed border-[#d6e7a2] p-4 text-sm text-slate-500">
+                          <p className="rounded-2xl border border-dashed border-border p-4 text-sm text-ink-muted">
                             Sem pedidos nesta etapa.
                           </p>
                         ) : null}
@@ -2564,54 +2716,54 @@ export function ManhiaAdminDashboard({
                         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                           <div className="space-y-2">
                             <div className="flex flex-wrap items-center gap-2">
-                              <h3 className="text-xl font-semibold text-slate-900">
+                              <h3 className="text-xl font-semibold text-ink">
                                 Pedido {pedido.codigo}
                               </h3>
                               <Badge className={meta.tone}>{meta.label}</Badge>
-                              <Badge className="border border-[#d6e7a2] bg-[#f7fde7] text-[#1b5e20]">
+                              <Badge className="border border-border bg-brand-soft text-brand">
                                 {pedido.metodoPagamentoLabel}
                               </Badge>
                             </div>
-                            <p className="text-sm text-slate-500">
+                            <p className="text-sm text-ink-muted">
                               {pedido.clienteNome} • {pedido.clienteTelefone}
                             </p>
-                            <p className="text-sm text-slate-500">
+                            <p className="text-sm text-ink-muted">
                               Entrega: {formatDateTime(pedido.dataEntrega)}
                             </p>
                           </div>
 
                           <div className="text-left sm:text-right">
-                            <p className="text-sm text-slate-400">
+                            <p className="text-sm text-ink-muted">
                               Total cobrado
                             </p>
-                            <p className="text-2xl font-bold text-[#f4d330]">
+                            <p className="text-2xl font-bold text-brand">
                               {formatCurrency(Number(pedido.totalCobrado))}
                             </p>
-                            <p className="text-xs text-slate-500">
+                            <p className="text-xs text-ink-muted">
                               {pedido.percentualPagamento}% pago agora
                             </p>
                           </div>
                         </div>
 
-                        <div className="grid gap-4 rounded-[1.5rem] border border-[#d6e7a2] bg-[#f7fde7] p-4 md:grid-cols-3">
+                        <div className="grid gap-4 rounded-[1.5rem] border border-border bg-brand-soft p-4 md:grid-cols-3">
                           <div>
-                            <p className="text-xs font-semibold uppercase tracking-wide text-[#1b7f31]">
+                            <p className="text-xs font-semibold uppercase tracking-wide text-brand">
                               Produto
                             </p>
-                            <p className="mt-2 text-sm text-slate-700">
+                            <p className="mt-2 text-sm text-ink-muted">
                               {pedido.produtoNomeSnapshot}
                             </p>
-                            <p className="mt-1 text-sm text-slate-500">
+                            <p className="mt-1 text-sm text-ink-muted">
                               {pedido.totalUnidades} unidades •{" "}
                               {pedido.totalTipos} tipos
                             </p>
                           </div>
 
                           <div>
-                            <p className="text-xs font-semibold uppercase tracking-wide text-[#1b7f31]">
+                            <p className="text-xs font-semibold uppercase tracking-wide text-brand">
                               Itens
                             </p>
-                            <div className="mt-2 flex flex-col gap-1 text-sm text-slate-700">
+                            <div className="mt-2 flex flex-col gap-1 text-sm text-ink-muted">
                               {pedido.itens.map((item) => (
                                 <span key={item.id}>
                                   {item.tipo}: {item.quantidade} un
@@ -2621,10 +2773,10 @@ export function ManhiaAdminDashboard({
                           </div>
 
                           <div>
-                            <p className="text-xs font-semibold uppercase tracking-wide text-[#1b7f31]">
+                            <p className="text-xs font-semibold uppercase tracking-wide text-brand">
                               Observações
                             </p>
-                            <p className="mt-2 text-sm text-slate-700">
+                            <p className="mt-2 text-sm text-ink-muted">
                               {pedido.observacoes || "Sem observações."}
                             </p>
                           </div>
@@ -2641,7 +2793,7 @@ export function ManhiaAdminDashboard({
                               )
                             }
                           >
-                            <SelectTrigger className="h-11 w-full rounded-xl border-[#d6e7a2] bg-white text-sm text-slate-700 sm:w-[220px]">
+                            <SelectTrigger className="h-11 w-full rounded-xl border-border bg-white text-sm text-ink-muted sm:w-[220px]">
                               <SelectValue placeholder="Selecione o status" />
                             </SelectTrigger>
                             <SelectContent>
@@ -2659,7 +2811,7 @@ export function ManhiaAdminDashboard({
                               variant="outline"
                               disabled={printingPedidoId === pedido.id}
                               onClick={() => void handlePrint(pedido.id)}
-                              className="rounded-full border-[#d6e7a2] text-[#1b5e20] hover:bg-[#f7fde7]"
+                              className="rounded-full border-border text-brand hover:bg-brand-soft"
                             >
                               <Printer
                                 className={cn(
@@ -2685,7 +2837,7 @@ export function ManhiaAdminDashboard({
                                     )
                                   : undefined
                               }
-                              className="rounded-full bg-[#1b7f31] text-white hover:bg-[#156326]"
+                              className="rounded-full bg-brand text-white hover:bg-brand-dark"
                             >
                               {statusLoadingId === pedido.id
                                 ? "Salvando..."
@@ -2704,12 +2856,12 @@ export function ManhiaAdminDashboard({
           </section>
         ) : activeTab === "salgados" ? (
           <section className="space-y-4">
-            <div className="flex flex-col gap-3 rounded-[2rem] border border-[#d6e7a2] bg-white/95 p-5 shadow-lg shadow-green-900/5 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex flex-col gap-3 rounded-2xl border border-border bg-white p-5 sm:flex-row sm:items-center sm:justify-between">
               <div>
-                <h2 className="text-2xl font-semibold text-slate-900">
+                <h2 className="text-2xl font-semibold text-ink">
                   Salgados a produzir
                 </h2>
-                <p className="text-sm text-slate-500">
+                <p className="text-sm text-ink-muted">
                   Quantidades consolidadas dos pedidos aceitos, agrupadas por
                   dia de entrega.
                 </p>
@@ -2719,41 +2871,41 @@ export function ManhiaAdminDashboard({
             {salgadosTotaisPorTipo.length > 0 ? (
               <div className="grid gap-4 xl:grid-cols-[320px_1fr]">
                 <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-1">
-                  <Card className="border-[#d6e7a2] bg-[#f7fde7] shadow-lg shadow-green-900/5">
+                  <Card className="border-border bg-brand-soft">
                     <CardContent className="p-5">
-                      <p className="text-xs font-bold uppercase tracking-wide text-[#618038]">
+                      <p className="text-sm font-semibold text-ink-muted">
                         Total geral
                       </p>
-                      <p className="mt-2 text-4xl font-bold text-[#0b3d18]">
+                      <p className="mt-2 text-4xl font-bold text-ink">
                         {totalSalgadosParaProduzir}
                       </p>
-                      <p className="text-sm font-medium text-slate-500">
+                      <p className="text-sm font-medium text-ink-muted">
                         unidades para produzir
                       </p>
                     </CardContent>
                   </Card>
-                  <Card className="border-[#d6e7a2] bg-white/95 shadow-lg shadow-green-900/5">
+                  <Card className="border-border bg-white">
                     <CardContent className="p-5">
-                      <p className="text-xs font-bold uppercase tracking-wide text-[#618038]">
+                      <p className="text-sm font-semibold text-ink-muted">
                         Tipos no preparo
                       </p>
-                      <p className="mt-2 text-4xl font-bold text-[#0b3d18]">
+                      <p className="mt-2 text-4xl font-bold text-ink">
                         {salgadosTotaisPorTipo.length}
                       </p>
-                      <p className="text-sm font-medium text-slate-500">
+                      <p className="text-sm font-medium text-ink-muted">
                         sabores consolidados
                       </p>
                     </CardContent>
                   </Card>
                 </div>
 
-                <Card className="border-[#d6e7a2] bg-white/95 shadow-lg shadow-green-900/5">
-                  <CardHeader className="border-b border-[#e4edc9] bg-[#fbfff0] pb-3 pt-4">
+                <Card className="border-border bg-white">
+                  <CardHeader className="border-b border-border bg-cream pb-3 pt-4">
                     <div className="flex flex-wrap items-center justify-between gap-3">
-                      <CardTitle className="text-lg text-[#0b3d18]">
+                      <CardTitle className="text-lg text-ink">
                         Total por tipo de salgado
                       </CardTitle>
-                      <Badge className="border border-[#d6e7a2] bg-[#fff3a8] text-[#0b3d18]">
+                      <Badge className="border border-border bg-notice text-ink">
                         {totalSalgadosParaProduzir} un
                       </Badge>
                     </div>
@@ -2763,12 +2915,12 @@ export function ManhiaAdminDashboard({
                       {salgadosTotaisPorTipo.map(({ tipo, quantidade }) => (
                         <div
                           key={tipo}
-                          className="flex min-h-16 items-center justify-between gap-4 rounded-2xl border border-[#d6e7a2] bg-[#fbfff0] px-4 py-3"
+                          className="flex min-h-16 items-center justify-between gap-4 rounded-2xl border border-border bg-cream px-4 py-3"
                         >
-                          <span className="text-sm font-semibold text-slate-700">
+                          <span className="text-sm font-semibold text-ink-muted">
                             {tipo}
                           </span>
-                          <span className="shrink-0 text-lg font-bold text-[#1b7f31]">
+                          <span className="shrink-0 text-lg font-bold text-brand">
                             {quantidade} un
                           </span>
                         </div>
@@ -2780,8 +2932,8 @@ export function ManhiaAdminDashboard({
             ) : null}
 
             {salgadosPorDia.length === 0 ? (
-              <Card className="border-[#d6e7a2] bg-white/95 shadow-lg shadow-green-900/5">
-                <CardContent className="py-10 text-center text-sm text-slate-500">
+              <Card className="border-border bg-white">
+                <CardContent className="py-10 text-center text-sm text-ink-muted">
                   Nenhum pedido aceito com salgados ainda.
                 </CardContent>
               </Card>
@@ -2790,14 +2942,14 @@ export function ManhiaAdminDashboard({
                 {salgadosPorDia.map(({ dia, itens, total }) => (
                   <Card
                     key={dia}
-                    className="border-[#d6e7a2] bg-white/95 shadow-lg shadow-green-900/5"
+                    className="border-border bg-white"
                   >
-                    <CardHeader className="border-b border-[#e4edc9] bg-[#f7fde7] pb-3 pt-4">
+                    <CardHeader className="border-b border-border bg-brand-soft pb-3 pt-4">
                       <div className="flex items-center justify-between">
-                        <p className="text-xs font-bold uppercase tracking-wide text-[#618038]">
+                        <p className="text-sm font-semibold text-ink-muted">
                           Entrega {dia}
                         </p>
-                        <Badge className="border border-[#d6e7a2] bg-[#fff3a8] text-[#0b3d18]">
+                        <Badge className="border border-border bg-notice text-ink">
                           {total} un total
                         </Badge>
                       </div>
@@ -2807,12 +2959,12 @@ export function ManhiaAdminDashboard({
                         {itens.map(({ tipo, quantidade }) => (
                           <div
                             key={tipo}
-                            className="flex items-center justify-between rounded-xl border border-[#e4edc9] bg-[#fbfff0] px-4 py-2"
+                            className="flex items-center justify-between rounded-xl border border-border bg-cream px-4 py-2"
                           >
-                            <span className="text-sm font-medium text-slate-700">
+                            <span className="text-sm font-medium text-ink-muted">
                               {tipo}
                             </span>
-                            <span className="text-sm font-bold text-[#1b7f31]">
+                            <span className="text-sm font-bold text-brand">
                               {quantidade} un
                             </span>
                           </div>
@@ -2826,19 +2978,19 @@ export function ManhiaAdminDashboard({
           </section>
         ) : activeTab === "tipos" ? (
           <section className="grid gap-5 xl:grid-cols-[380px_1fr]">
-            <Card className="border-[#d6e7a2] bg-white/95 shadow-lg shadow-green-900/5 xl:sticky xl:top-6 xl:self-start">
-              <CardHeader className="border-b border-[#e4edc9] bg-[#fbfff0]">
-                <p className="text-xs font-bold uppercase tracking-wide text-[#618038]">
+            <Card className="border-border bg-white xl:sticky xl:top-6 xl:self-start">
+              <CardHeader className="border-b border-border bg-cream">
+                <p className="text-sm font-semibold text-ink-muted">
                   Tipos de produto
                 </p>
-                <CardTitle className="text-[#0b3d18]">
+                <CardTitle className="text-ink">
                   {editingProductTypeId ? "Editar tipo" : "Novo tipo"}
                 </CardTitle>
               </CardHeader>
               <CardContent>
                 <form className="space-y-4" onSubmit={handleProductTypeSubmit}>
                   <div className="space-y-2">
-                    <label className="text-sm font-medium text-slate-700">
+                    <label className="text-sm font-medium text-ink-muted">
                       Nome
                     </label>
                     <Input
@@ -2854,7 +3006,7 @@ export function ManhiaAdminDashboard({
                   </div>
 
                   <div className="space-y-2">
-                    <label className="text-sm font-medium text-slate-700">
+                    <label className="text-sm font-medium text-ink-muted">
                       Descrição
                     </label>
                     <Textarea
@@ -2870,7 +3022,7 @@ export function ManhiaAdminDashboard({
                   </div>
 
                   <div className="space-y-2">
-                    <label className="text-sm font-medium text-slate-700">
+                    <label className="text-sm font-medium text-ink-muted">
                       Quantidade mínima
                     </label>
                     <Input
@@ -2887,7 +3039,7 @@ export function ManhiaAdminDashboard({
                     />
                   </div>
 
-                  <div className="flex items-start gap-3 rounded-2xl border border-[#d6e7a2] bg-[#f7fde7] px-4 py-3">
+                  <div className="flex items-start gap-3 rounded-2xl border border-border bg-brand-soft px-4 py-3">
                     <Checkbox
                       id="product-type-allows-multiple"
                       checked={productTypeForm.allowsMultiple}
@@ -2900,7 +3052,7 @@ export function ManhiaAdminDashboard({
                     />
                     <label
                       htmlFor="product-type-allows-multiple"
-                      className="text-sm leading-6 text-slate-600"
+                      className="text-sm leading-6 text-ink-muted"
                     >
                       Usar quantidade mínima: o cliente pode digitar qualquer quantidade inteira a partir do mínimo. Desmarque para manter quantidade fixa.
                     </label>
@@ -2910,7 +3062,7 @@ export function ManhiaAdminDashboard({
                     <Button
                       type="submit"
                       disabled={savingProductType}
-                      className="rounded-full bg-[#1b7f31] text-white hover:bg-[#156326]"
+                      className="rounded-full bg-brand text-white hover:bg-brand-dark"
                     >
                       {savingProductType
                         ? "Salvando..."
@@ -2923,7 +3075,7 @@ export function ManhiaAdminDashboard({
                         type="button"
                         variant="outline"
                         onClick={resetProductTypeForm}
-                        className="rounded-full border-[#d6e7a2] text-[#1b5e20] hover:bg-[#f7fde7]"
+                        className="rounded-full border-border text-brand hover:bg-brand-soft"
                       >
                         Cancelar edição
                       </Button>
@@ -2933,49 +3085,49 @@ export function ManhiaAdminDashboard({
               </CardContent>
             </Card>
 
-            <section className="overflow-hidden rounded-[1.4rem] border border-[#d6e7a2] bg-white shadow-sm">
-              <div className="flex flex-col gap-2 border-b border-[#e4edc9] bg-[#0b3d18] p-4 text-white sm:flex-row sm:items-center sm:justify-between">
+            <section className="overflow-hidden rounded-2xl border border-border bg-white shadow-sm">
+              <div className="flex flex-col gap-2 border-b border-border bg-brand-dark p-4 text-white sm:flex-row sm:items-center sm:justify-between">
                 <div>
-                  <p className="text-xs font-bold uppercase tracking-wide text-[#f4d330]">
+                  <p className="text-sm font-semibold text-brand">
                     Catálogo
                   </p>
                   <h2 className="text-xl font-bold">Tipos cadastrados</h2>
                 </div>
-                <Badge className="w-fit border-[#f4d330] bg-[#f4d330] text-[#0b3d18]">
+                <Badge className="w-fit border-notice bg-notice text-ink">
                   {productTypes.length} tipo(s)
                 </Badge>
               </div>
 
               {productTypes.length === 0 ? (
-                <div className="p-10 text-center text-sm text-slate-500">
+                <div className="p-10 text-center text-sm text-ink-muted">
                   Nenhum tipo cadastrado ainda.
                 </div>
               ) : (
-                <div className="divide-y divide-[#e4edc9]">
+                <div className="divide-y divide-[#f3dff0]">
                   {productTypes.map((productType) => (
                     <article
                       key={productType.id}
-                      className="grid gap-4 p-4 transition hover:bg-[#fbfff0] md:grid-cols-[1fr_auto] md:items-center"
+                      className="grid gap-4 p-4 transition hover:bg-cream md:grid-cols-[1fr_auto] md:items-center"
                     >
                       <div className="min-w-0 space-y-2">
                         <div className="flex flex-wrap items-center gap-2">
-                          <h3 className="text-lg font-bold text-[#0b3d18]">
+                          <h3 className="text-lg font-bold text-ink">
                             {productType.name}
                           </h3>
-                          <Badge className="border border-[#d6e7a2] bg-[#f7fde7] text-[#1b5e20]">
+                          <Badge className="border border-border bg-brand-soft text-brand">
                             {productType.minQuantity
                               ? `${productType.minQuantity} un`
                               : "Sem mínimo"}
                           </Badge>
-                          <Badge className="border border-[#f4d330] bg-[#fff3a8] text-[#735600]">
+                          <Badge className="border border-notice bg-notice text-notice-ink">
                             {productType.productsCount} produto(s)
                           </Badge>
                         </div>
-                        <p className="text-sm text-[#48654f]">
+                        <p className="text-sm text-ink-muted">
                           {productType.description || "Sem descrição."}
                         </p>
                         {productType.productsCount > 0 ? (
-                          <p className="text-sm font-medium text-amber-700">
+                          <p className="text-sm font-medium text-notice-ink">
                             Há produtos vinculados. Remova ou altere esses
                             produtos antes de excluir.
                           </p>
@@ -2988,7 +3140,7 @@ export function ManhiaAdminDashboard({
                           variant="outline"
                           size="sm"
                           onClick={() => handleEditProductType(productType)}
-                          className="rounded-full border-[#d6e7a2] text-[#1b5e20] hover:bg-[#f7fde7]"
+                          className="rounded-full border-border text-brand hover:bg-brand-soft"
                         >
                           <Pencil className="mr-2 h-4 w-4" />
                           Editar
@@ -3004,7 +3156,7 @@ export function ManhiaAdminDashboard({
                           onClick={() =>
                             void handleDeleteProductType(productType.id)
                           }
-                          className="rounded-full border-red-200 text-red-600 hover:bg-red-50 hover:text-red-700"
+                          className="rounded-full border-closed/30 text-closed hover:bg-closed-soft hover:text-closed"
                         >
                           <Trash2 className="mr-2 h-4 w-4" />
                           {deletingProductTypeId === productType.id
@@ -3020,19 +3172,19 @@ export function ManhiaAdminDashboard({
           </section>
         ) : activeTab === "cupons" ? (
           <section className="grid gap-5 xl:grid-cols-[380px_1fr]">
-            <Card className="border-[#d6e7a2] bg-white/95 shadow-lg shadow-green-900/5 xl:sticky xl:top-6 xl:self-start">
-              <CardHeader className="border-b border-[#e4edc9] bg-[#fbfff0]">
-                <p className="text-xs font-bold uppercase tracking-wide text-[#618038]">
+            <Card className="border-border bg-white xl:sticky xl:top-6 xl:self-start">
+              <CardHeader className="border-b border-border bg-cream">
+                <p className="text-sm font-semibold text-ink-muted">
                   Divulgação
                 </p>
-                <CardTitle className="text-[#0b3d18]">
+                <CardTitle className="text-ink">
                   {editingCupomId ? "Editar cupom" : "Novo cupom"}
                 </CardTitle>
               </CardHeader>
               <CardContent>
                 <form className="space-y-4" onSubmit={handleCupomSubmit}>
                   <div className="space-y-2">
-                    <label className="text-sm font-medium text-slate-700">
+                    <label className="text-sm font-medium text-ink-muted">
                       Código do cupom
                     </label>
                     <Input
@@ -3049,7 +3201,7 @@ export function ManhiaAdminDashboard({
                   </div>
 
                   <div className="space-y-2">
-                    <label className="text-sm font-medium text-slate-700">
+                    <label className="text-sm font-medium text-ink-muted">
                       Produto do cupom
                     </label>
                     <Select
@@ -3061,7 +3213,7 @@ export function ManhiaAdminDashboard({
                         }))
                       }
                     >
-                      <SelectTrigger className="h-10 w-full border-[#d6e7a2] bg-white text-sm text-slate-700">
+                      <SelectTrigger className="h-10 w-full border-border bg-white text-sm text-ink-muted">
                         <SelectValue placeholder="Selecione o produto" />
                       </SelectTrigger>
                       <SelectContent>
@@ -3075,7 +3227,7 @@ export function ManhiaAdminDashboard({
                   </div>
 
                   <div className="space-y-2">
-                    <label className="text-sm font-medium text-slate-700">
+                    <label className="text-sm font-medium text-ink-muted">
                       Quem vai divulgar
                     </label>
                     <Input
@@ -3092,7 +3244,7 @@ export function ManhiaAdminDashboard({
 
                   <div className="grid gap-4 sm:grid-cols-2">
                     <div className="space-y-2">
-                      <label className="text-sm font-medium text-slate-700">
+                      <label className="text-sm font-medium text-ink-muted">
                         Desconto (%)
                       </label>
                       <Input
@@ -3111,7 +3263,7 @@ export function ManhiaAdminDashboard({
                     </div>
 
                     <div className="space-y-2">
-                      <label className="text-sm font-medium text-slate-700">
+                      <label className="text-sm font-medium text-ink-muted">
                         Contato
                       </label>
                       <Input
@@ -3128,7 +3280,7 @@ export function ManhiaAdminDashboard({
                   </div>
 
                   <div className="space-y-2">
-                    <label className="text-sm font-medium text-slate-700">
+                    <label className="text-sm font-medium text-ink-muted">
                       Observação interna
                     </label>
                     <Textarea
@@ -3143,7 +3295,7 @@ export function ManhiaAdminDashboard({
                     />
                   </div>
 
-                  <div className="flex items-start gap-3 rounded-2xl border border-[#d6e7a2] bg-[#f7fde7] px-4 py-3">
+                  <div className="flex items-start gap-3 rounded-2xl border border-border bg-brand-soft px-4 py-3">
                     <Checkbox
                       id="cupom-ativo"
                       checked={cupomForm.ativo}
@@ -3156,7 +3308,7 @@ export function ManhiaAdminDashboard({
                     />
                     <label
                       htmlFor="cupom-ativo"
-                      className="text-sm leading-6 text-slate-600"
+                      className="text-sm leading-6 text-ink-muted"
                     >
                       Cupom ativo para clientes usarem no checkout.
                     </label>
@@ -3166,7 +3318,7 @@ export function ManhiaAdminDashboard({
                     <Button
                       type="submit"
                       disabled={savingCupom}
-                      className="rounded-full bg-[#1b7f31] text-white hover:bg-[#156326]"
+                      className="rounded-full bg-brand text-white hover:bg-brand-dark"
                     >
                       {savingCupom ? (
                         <>
@@ -3188,7 +3340,7 @@ export function ManhiaAdminDashboard({
                         type="button"
                         variant="outline"
                         onClick={resetCupomForm}
-                        className="rounded-full border-[#d6e7a2] text-[#1b5e20] hover:bg-[#f7fde7]"
+                        className="rounded-full border-border text-brand hover:bg-brand-soft"
                       >
                         Cancelar edição
                       </Button>
@@ -3198,59 +3350,59 @@ export function ManhiaAdminDashboard({
               </CardContent>
             </Card>
 
-            <section className="overflow-hidden rounded-[1.4rem] border border-[#d6e7a2] bg-white shadow-sm">
-              <div className="flex flex-col gap-2 border-b border-[#e4edc9] bg-[#0b3d18] p-4 text-white sm:flex-row sm:items-center sm:justify-between">
+            <section className="overflow-hidden rounded-2xl border border-border bg-white shadow-sm">
+              <div className="flex flex-col gap-2 border-b border-border bg-brand-dark p-4 text-white sm:flex-row sm:items-center sm:justify-between">
                 <div>
-                  <p className="text-xs font-bold uppercase tracking-wide text-[#f4d330]">
+                  <p className="text-sm font-semibold text-brand">
                     Cupons
                   </p>
                   <h2 className="text-xl font-bold">Cupons cadastrados</h2>
                 </div>
-                <Badge className="w-fit border-[#f4d330] bg-[#f4d330] text-[#0b3d18]">
+                <Badge className="w-fit border-notice bg-notice text-ink">
                   {cupons.length} cupom(ns)
                 </Badge>
               </div>
 
               {cupons.length === 0 ? (
-                <div className="p-10 text-center text-sm text-slate-500">
+                <div className="p-10 text-center text-sm text-ink-muted">
                   Nenhum cupom cadastrado ainda.
                 </div>
               ) : (
-                <div className="divide-y divide-[#e4edc9]">
+                <div className="divide-y divide-[#f3dff0]">
                   {cupons.map((cupom) => (
                     <article
                       key={cupom.id}
-                      className="grid gap-4 p-4 transition hover:bg-[#fbfff0] md:grid-cols-[1fr_auto] md:items-center"
+                      className="grid gap-4 p-4 transition hover:bg-cream md:grid-cols-[1fr_auto] md:items-center"
                     >
                       <div className="min-w-0 space-y-2">
                         <div className="flex flex-wrap items-center gap-2">
-                          <h3 className="font-mono text-lg font-bold text-[#0b3d18]">
+                          <h3 className="font-mono text-lg font-bold text-ink">
                             {cupom.codigo}
                           </h3>
                           <Badge
                             className={
                               cupom.ativo
-                                ? "border border-emerald-200 bg-emerald-50 text-emerald-700"
-                                : "border border-slate-200 bg-slate-100 text-slate-600"
+                                ? "border border-open/30 bg-open-soft text-open"
+                                : "border border-border bg-brand-soft text-ink-muted"
                             }
                           >
                             {cupom.ativo ? "Ativo" : "Inativo"}
                           </Badge>
-                          <Badge className="border border-[#f4d330] bg-[#fff3a8] text-[#735600]">
+                          <Badge className="border border-notice bg-notice text-notice-ink">
                             {Number(cupom.descontoPercentual)}%
                           </Badge>
                         </div>
-                        <p className="text-sm text-[#48654f]">
+                        <p className="text-sm text-ink-muted">
                           Produto: {cupom.produtoNome}
                         </p>
-                        <p className="text-sm text-[#48654f]">
+                        <p className="text-sm text-ink-muted">
                           Divulgador: {cupom.divulgadorNome}
                           {cupom.divulgadorContato
                             ? ` - ${cupom.divulgadorContato}`
                             : ""}
                         </p>
                         {cupom.descricao ? (
-                          <p className="line-clamp-2 text-sm text-slate-500">
+                          <p className="line-clamp-2 text-sm text-ink-muted">
                             {cupom.descricao}
                           </p>
                         ) : null}
@@ -3262,7 +3414,7 @@ export function ManhiaAdminDashboard({
                           variant="outline"
                           size="sm"
                           onClick={() => void handleCopyCupom(cupom.codigo)}
-                          className="rounded-full border-[#d6e7a2] text-[#1b5e20] hover:bg-[#f7fde7]"
+                          className="rounded-full border-border text-brand hover:bg-brand-soft"
                         >
                           <Copy className="mr-2 h-4 w-4" />
                           Copiar
@@ -3272,7 +3424,7 @@ export function ManhiaAdminDashboard({
                           variant="outline"
                           size="sm"
                           onClick={() => handleEditCupom(cupom)}
-                          className="rounded-full border-[#d6e7a2] text-[#1b5e20] hover:bg-[#f7fde7]"
+                          className="rounded-full border-border text-brand hover:bg-brand-soft"
                         >
                           <Pencil className="mr-2 h-4 w-4" />
                           Editar
@@ -3283,7 +3435,7 @@ export function ManhiaAdminDashboard({
                           size="sm"
                           disabled={deletingCupomId === cupom.id}
                           onClick={() => void handleDeleteCupom(cupom.id)}
-                          className="rounded-full border-red-200 text-red-600 hover:bg-red-50 hover:text-red-700"
+                          className="rounded-full border-closed/30 text-closed hover:bg-closed-soft hover:text-closed"
                         >
                           <Trash2 className="mr-2 h-4 w-4" />
                           {deletingCupomId === cupom.id
@@ -3298,18 +3450,18 @@ export function ManhiaAdminDashboard({
             </section>
           </section>
         ) : activeTab === "configuracoes" ? (
-          <section className="overflow-hidden rounded-[1.4rem] border border-[#d6e7a2] bg-white shadow-sm">
+          <section className="overflow-hidden rounded-2xl border border-border bg-white shadow-sm">
             <div className="grid lg:grid-cols-[1fr_340px]">
               <div className="space-y-6 p-5 sm:p-6">
                 <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
                   <div>
-                    <p className="text-xs font-bold uppercase tracking-wide text-[#618038]">
+                    <p className="text-sm font-semibold text-ink-muted">
                       Controle de atendimento
                     </p>
-                    <h2 className="mt-2 text-3xl font-bold tracking-normal text-[#0b3d18]">
+                    <h2 className="mt-2 text-3xl font-bold tracking-normal text-ink">
                       Loja {settings.isOpen ? "aberta" : "fechada"}
                     </h2>
-                    <p className="mt-2 max-w-xl text-sm leading-6 text-[#48654f]">
+                    <p className="mt-2 max-w-xl text-sm leading-6 text-ink-muted">
                       Esse controle muda o cardápio e impede novos pedidos
                       quando a loja está fechada.
                     </p>
@@ -3325,17 +3477,17 @@ export function ManhiaAdminDashboard({
                       "h-14 rounded-full px-8 text-base font-bold text-white",
                       settings.isOpen
                         ? "bg-rose-600 hover:bg-rose-700"
-                        : "bg-[#1b7f31] hover:bg-[#156326]",
+                        : "bg-brand hover:bg-brand-dark",
                     )}
                   >
                     {settings.isOpen ? "Fechar agora" : "Abrir agora"}
                   </Button>
                 </div>
 
-                <div className="rounded-[1.2rem] border border-[#d6e7a2] bg-[#fbfff0] p-4">
+                <div className="rounded-2xl border border-border bg-cream p-4">
                   <div className="grid gap-4 md:grid-cols-[1fr_auto] md:items-end">
                     <div className="space-y-2">
-                      <label className="text-sm font-bold text-[#284a2e]">
+                      <label className="text-sm font-bold text-ink">
                         Antecedência mínima para pedido
                       </label>
                       <Input
@@ -3349,7 +3501,7 @@ export function ManhiaAdminDashboard({
                             minimumLeadHours: Number(event.target.value || 0),
                           }))
                         }
-                        className="h-12 max-w-30 mx-4 border-[#d6e7a2] bg-white text-lg font-bold text-[#0b3d18]"
+                        className="h-12 max-w-30 mx-4 border-border bg-white text-lg font-bold text-ink"
                       />
                     </div>
                     <Button
@@ -3363,35 +3515,35 @@ export function ManhiaAdminDashboard({
                           ),
                         })
                       }
-                      className="h-12 rounded-full bg-[#1b7f31] px-6 font-bold text-white hover:bg-[#156326]"
+                      className="h-12 rounded-full bg-brand px-6 font-bold text-white hover:bg-brand-dark"
                     >
                       {savingSettings ? "Salvando..." : "Salvar horário"}
                     </Button>
                   </div>
                 </div>
 
-                <div className="rounded-[1.2rem] border border-[#d6e7a2] bg-[#fbfff0] p-4">
-                  <p className="text-sm font-bold text-[#284a2e]">Provisão financeira (10%)</p>
-                  <p className="mt-1 text-sm text-[#48654f]">Valor reservado no controle interno e ainda pendente de transferência: <strong>{formatCurrency(totalProvisionPending)}</strong>.</p>
-                  <Button type="button" disabled={transferringProvision || totalProvisionPending <= 0} onClick={() => void handleProvisionTransferred()} className="mt-3 h-12 rounded-full bg-[#1b7f31] px-6 font-bold text-white hover:bg-[#156326]">{transferringProvision ? "Registrando..." : "Marcar como transferido"}</Button>
+                <div className="rounded-2xl border border-border bg-cream p-4">
+                  <p className="text-sm font-bold text-ink">Provisão financeira (10%)</p>
+                  <p className="mt-1 text-sm text-ink-muted">Valor reservado no controle interno e ainda pendente de transferência: <strong>{formatCurrency(totalProvisionPending)}</strong>.</p>
+                  <Button type="button" disabled={transferringProvision || totalProvisionPending <= 0} onClick={() => void handleProvisionTransferred()} className="mt-3 h-12 rounded-full bg-brand px-6 font-bold text-white hover:bg-brand-dark">{transferringProvision ? "Registrando..." : "Marcar como transferido"}</Button>
                 </div>
 
-                <div className="rounded-[1.2rem] border border-[#d6e7a2] bg-[#fbfff0] p-4">
-                  <label htmlFor="motorcycle-courier-phone" className="text-sm font-bold text-[#284a2e]">WhatsApp do motoboy</label>
-                  <p className="mt-1 text-sm text-[#48654f]">Contato usado pela equipe nos pedidos para entrega.</p>
+                <div className="rounded-2xl border border-border bg-cream p-4">
+                  <label htmlFor="motorcycle-courier-phone" className="text-sm font-bold text-ink">WhatsApp do motoboy</label>
+                  <p className="mt-1 text-sm text-ink-muted">Contato usado pela equipe nos pedidos para entrega.</p>
                   <div className="mt-3 flex flex-col gap-3 sm:flex-row">
                     <Input id="motorcycle-courier-phone" type="tel" value={settings.motorcycleCourierPhone || ""} onChange={(event) => setSettings((current) => ({ ...current, motorcycleCourierPhone: event.target.value }))} placeholder="(83) 99999-9999" className="h-12 bg-white" />
-                    <Button type="button" disabled={savingSettings} onClick={() => void handleSaveSettings({ motorcycleCourierPhone: settings.motorcycleCourierPhone })} className="h-12 rounded-full bg-[#1b7f31] px-6 font-bold text-white hover:bg-[#156326]">Salvar motoboy</Button>
+                    <Button type="button" disabled={savingSettings} onClick={() => void handleSaveSettings({ motorcycleCourierPhone: settings.motorcycleCourierPhone })} className="h-12 rounded-full bg-brand px-6 font-bold text-white hover:bg-brand-dark">Salvar motoboy</Button>
                   </div>
                 </div>
 
-                <div className="space-y-4 rounded-[1.2rem] border border-[#d6e7a2] bg-[#fbfff0] p-4">
+                <div className="space-y-4 rounded-2xl border border-border bg-cream p-4">
                   <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
                     <div>
-                      <p className="text-sm font-bold text-[#284a2e]">
+                      <p className="text-sm font-bold text-ink">
                         Horário da operação por dia
                       </p>
-                      <p className="mt-1 text-sm leading-6 text-[#48654f]">
+                      <p className="mt-1 text-sm leading-6 text-ink-muted">
                         Defina quais dias aceitam pedidos e o intervalo de
                         atendimento de cada um.
                       </p>
@@ -3404,7 +3556,7 @@ export function ManhiaAdminDashboard({
                           operationSchedule: settings.operationSchedule,
                         })
                       }
-                      className="h-12 rounded-full bg-[#1b7f31] px-6 font-bold text-white hover:bg-[#156326]"
+                      className="h-12 rounded-full bg-brand px-6 font-bold text-white hover:bg-brand-dark"
                     >
                       {savingSettings ? "Salvando..." : "Salvar horários"}
                     </Button>
@@ -3417,9 +3569,9 @@ export function ManhiaAdminDashboard({
                       return (
                         <div
                           key={day.value}
-                          className="grid gap-3 rounded-[1rem] border border-[#d6e7a2] bg-white p-3 sm:grid-cols-[150px_1fr_1fr] sm:items-center"
+                          className="grid gap-3 rounded-xl border border-border bg-white p-3 sm:grid-cols-[150px_1fr_1fr] sm:items-center"
                         >
-                          <label className="flex items-center gap-3 text-sm font-bold text-[#284a2e]">
+                          <label className="flex items-center gap-3 text-sm font-bold text-ink">
                             <Checkbox
                               checked={schedule.isOpen}
                               disabled={savingSettings}
@@ -3433,7 +3585,7 @@ export function ManhiaAdminDashboard({
                           </label>
 
                           <div className="space-y-1">
-                            <label className="text-xs font-bold uppercase tracking-wide text-[#618038]">
+                            <label className="text-sm font-semibold text-ink-muted">
                               Abre
                             </label>
                             <Input
@@ -3448,12 +3600,12 @@ export function ManhiaAdminDashboard({
                                   openHour: Number(event.target.value || 0),
                                 })
                               }
-                              className="h-11 border-[#d6e7a2] bg-white text-sm font-bold text-[#0b3d18]"
+                              className="h-11 border-border bg-white text-sm font-bold text-ink"
                             />
                           </div>
 
                           <div className="space-y-1">
-                            <label className="text-xs font-bold uppercase tracking-wide text-[#618038]">
+                            <label className="text-sm font-semibold text-ink-muted">
                               Fecha
                             </label>
                             <Input
@@ -3468,7 +3620,7 @@ export function ManhiaAdminDashboard({
                                   closeHour: Number(event.target.value || 0),
                                 })
                               }
-                              className="h-11 border-[#d6e7a2] bg-white text-sm font-bold text-[#0b3d18]"
+                              className="h-11 border-border bg-white text-sm font-bold text-ink"
                             />
                           </div>
                         </div>
@@ -3477,19 +3629,33 @@ export function ManhiaAdminDashboard({
                   </div>
                 </div>
 
-                <div className="rounded-[1.2rem] border border-[#d6e7a2] bg-[#fbfff0] p-4">
+                <div className="space-y-4 rounded-2xl border border-border bg-cream p-4">
+                  <div>
+                    <p className="text-sm font-bold text-ink">Datas especiais</p>
+                    <p className="mt-1 text-sm leading-6 text-ink-muted">
+                      Feriado, folga ou horário diferente em um dia só. Vale no lugar do horário da semana, no site e no bot, e some sozinha depois que a data passa.
+                    </p>
+                  </div>
+                  <SpecialDatesEditor
+                    schedule={settings.operationSchedule}
+                    saving={savingSettings}
+                    onSave={(next) => handleSaveSettings({ operationSchedule: next })}
+                  />
+                </div>
+
+                <div className="rounded-2xl border border-border bg-cream p-4">
                   <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
                     <div>
-                      <p className="text-sm font-bold text-[#284a2e]">
+                      <p className="text-sm font-bold text-ink">
                         Pedidos no mesmo horário
                       </p>
-                      <p className="mt-1 text-sm leading-6 text-[#48654f]">
+                      <p className="mt-1 text-sm leading-6 text-ink-muted">
                         Quando desligado, cada horário aceita apenas uma
                         encomenda ativa.
                       </p>
                     </div>
                     <div className="flex items-center gap-3">
-                      <span className="text-sm font-semibold text-[#48654f]">
+                      <span className="text-sm font-semibold text-ink-muted">
                         {settings.allowMultipleOrdersPerSlot
                           ? "Vários por horário"
                           : "Um por horário"}
@@ -3508,9 +3674,9 @@ export function ManhiaAdminDashboard({
                   </div>
                 </div>
 
-                <div className="space-y-4 rounded-[1.2rem] border border-[#f4b6c5] bg-[#fff5f8] p-4">
+                <div className="space-y-4 rounded-2xl border border-[#f4b6c5] bg-[#fff5f8] p-4">
                   <div>
-                    <p className="text-xs font-bold uppercase tracking-wide text-[#b4234b]">
+                    <p className="text-sm font-semibold text-[#b4234b]">
                       Tema do site
                     </p>
                     <h3 className="mt-1 text-xl font-bold text-[#5f1029]">
@@ -3520,15 +3686,17 @@ export function ManhiaAdminDashboard({
                         ? "Dia dos Namorados em destaque"
                         : settings.siteTheme === "SAO_JOAO"
                           ? "São João em destaque"
-                          : "Tema da Copa ativo"}
+                          : settings.siteTheme === "BLACK"
+                            ? "Black da Vizinha ativa"
+                            : "Tema da Copa ativo"}
                     </h3>
                     <p className="mt-2 text-sm leading-6 text-[#7a3149]">
                       Escolha entre a identidade padrão da Vizinha e os temas
-                      sazonais de Copa, Dia dos Namorados e São João.
+                      sazonais de Copa, Dia dos Namorados, São João e Black.
                     </p>
                   </div>
 
-                  <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                  <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
                     {[
                       {
                         value: "PADRAO" as const,
@@ -3537,7 +3705,7 @@ export function ManhiaAdminDashboard({
                           "Identidade oficial da marca para usar durante todo o ano.",
                         icon: Star,
                         activeClass:
-                          "border-[#e000cf] bg-[#fff0fc] text-[#8f147b]",
+                          "border-[#e000cf] bg-brand-soft text-[#8f147b]",
                       },
                       {
                         value: "NAMORADOS" as const,
@@ -3555,7 +3723,7 @@ export function ManhiaAdminDashboard({
                           "Aplica o visual verde e amarelo com combos especiais.",
                         icon: Trophy,
                         activeClass:
-                          "border-[#1b7f31] bg-[#f7fde7] text-[#0b3d18]",
+                          "border-[#8a0f78] bg-brand-soft text-ink",
                       },
                       {
                         value: "SAO_JOAO" as const,
@@ -3564,7 +3732,16 @@ export function ManhiaAdminDashboard({
                           "Traz bandeirinhas, milho, estrelas e clima de arraiá.",
                         icon: FerrisWheel,
                         activeClass:
-                          "border-[#ff8c00] bg-[#fff3a8] text-[#8b4513]",
+                          "border-[#ff8c00] bg-notice text-[#8b4513]",
+                      },
+                      {
+                        value: "BLACK" as const,
+                        title: "Black da Vizinha",
+                        description:
+                          "Rosa-claro e chocolate com borda xadrez, para a Black (salgados de lanche).",
+                        icon: ShoppingBag,
+                        activeClass:
+                          "border-[#4a2326] bg-[#ffd1e0] text-[#33191b]",
                       },
                     ].map((themeOption) => {
                       const Icon = themeOption.icon;
@@ -3581,7 +3758,7 @@ export function ManhiaAdminDashboard({
                             })
                           }
                           className={cn(
-                            "flex min-h-32 flex-col items-start gap-3 rounded-[1rem] border p-4 text-left transition",
+                            "flex min-h-32 flex-col items-start gap-3 rounded-xl border p-4 text-left transition",
                             isActive
                               ? themeOption.activeClass
                               : "border-[#f4b6c5] bg-white text-[#7a3149] hover:bg-[#fff0f4]",
@@ -3594,7 +3771,7 @@ export function ManhiaAdminDashboard({
                           <span className="text-sm leading-5 opacity-80">
                             {themeOption.description}
                           </span>
-                          <span className="mt-auto text-xs font-bold uppercase tracking-wide">
+                          <span className="mt-auto text-sm font-semibold">
                             {isActive ? "Ativo agora" : "Aplicar tema"}
                           </span>
                         </button>
@@ -3603,35 +3780,41 @@ export function ManhiaAdminDashboard({
                   </div>
 
                   {settings.siteTheme === "PADRAO" ? (
-                    <div className="rounded-[1rem] border border-[#1b7f31] bg-white px-4 py-3 text-sm leading-6 text-[#284a2e]">
-                      <strong className="text-[#0b3d18]">No site:</strong>{" "}
+                    <div className="rounded-xl border border-[#8a0f78] bg-white px-4 py-3 text-sm leading-6 text-ink">
+                      <strong className="text-ink">No site:</strong>{" "}
                       a identidade da Vizinha aparece com mensagens atemporais
                       e as cores principais da marca.
                     </div>
                   ) : settings.siteTheme === "NAMORADOS" ? (
-                    <div className="rounded-[1rem] border border-[#e11d48] bg-white px-4 py-3 text-sm leading-6 text-[#7a3149]">
+                    <div className="rounded-xl border border-[#e11d48] bg-white px-4 py-3 text-sm leading-6 text-[#7a3149]">
                       <strong className="text-[#be123c]">No site:</strong>{" "}
                       textos, etiquetas e destaques passam a falar de Dia dos
                       Namorados, com cores em rosa e vinho.
                     </div>
                   ) : settings.siteTheme === "SAO_JOAO" ? (
-                    <div className="rounded-[1rem] border border-[#ff8c00] bg-white px-4 py-3 text-sm leading-6 text-[#8b4513]">
+                    <div className="rounded-xl border border-[#ff8c00] bg-white px-4 py-3 text-sm leading-6 text-[#8b4513]">
                       <strong className="text-[#cc0000]">No site:</strong>{" "}
                       bandeirinhas, textura xadrez e emojis 🎪 🌽 ⭐ 🎉 entram
                       no cardápio.
                     </div>
+                  ) : settings.siteTheme === "BLACK" ? (
+                    <div className="rounded-xl border border-[#4a2326] bg-white px-4 py-3 text-sm leading-6 text-[#4a2326]">
+                      <strong>No site:</strong> fundo rosa-claro, botões e
+                      preços em chocolate, borda xadrez no topo e no rodapé e
+                      títulos na fonte grossa da Black.
+                    </div>
                   ) : null}
                 </div>
 
-                <div className="space-y-4 rounded-[1.2rem] border border-[#d6e7a2] bg-[#fbfff0] p-4">
+                <div className="space-y-4 rounded-2xl border border-border bg-cream p-4">
                   <div>
-                    <p className="text-xs font-bold uppercase tracking-wide text-[#618038]">
+                    <p className="text-sm font-semibold text-ink-muted">
                       Produto em destaque
                     </p>
-                    <h3 className="mt-1 text-xl font-bold text-[#0b3d18]">
+                    <h3 className="mt-1 text-xl font-bold text-ink">
                       Escolha o produto principal do cardápio
                     </h3>
-                    <p className="mt-2 text-sm leading-6 text-[#48654f]">
+                    <p className="mt-2 text-sm leading-6 text-ink-muted">
                       Esse produto aparece no bloco grande da vitrine. Produtos
                       ocultos não aparecem no cardápio público.
                     </p>
@@ -3639,7 +3822,7 @@ export function ManhiaAdminDashboard({
 
                   <div className="grid gap-3 md:grid-cols-[1fr_auto] md:items-end">
                     <div className="space-y-2">
-                      <label className="text-sm font-bold text-[#284a2e]">
+                      <label className="text-sm font-bold text-ink">
                         Destaque atual
                       </label>
                       <Select
@@ -3651,7 +3834,7 @@ export function ManhiaAdminDashboard({
                           }))
                         }
                       >
-                        <SelectTrigger className="h-12 w-full border-[#d6e7a2] bg-white text-sm text-[#0b3d18]">
+                        <SelectTrigger className="h-12 w-full border-border bg-white text-sm text-ink">
                           <SelectValue placeholder="Selecione um produto" />
                         </SelectTrigger>
                         <SelectContent>
@@ -3676,7 +3859,7 @@ export function ManhiaAdminDashboard({
                           featuredProductId: settings.featuredProductId,
                         })
                       }
-                      className="h-12 rounded-full bg-[#1b7f31] px-6 font-bold text-white hover:bg-[#156326]"
+                      className="h-12 rounded-full bg-brand px-6 font-bold text-white hover:bg-brand-dark"
                     >
                       {savingSettings ? "Salvando..." : "Salvar destaque"}
                     </Button>
@@ -3684,7 +3867,7 @@ export function ManhiaAdminDashboard({
                 </div>
               </div>
 
-              <aside className="grid border-t border-[#e4edc9] bg-[#0b3d18] text-white lg:border-l lg:border-t-0">
+              <aside className="grid border-t border-border bg-brand-dark text-white lg:border-l lg:border-t-0">
                 {[
                   {
                     label: "Pedidos no painel",
@@ -3717,7 +3900,9 @@ export function ManhiaAdminDashboard({
                         ? "Namorados"
                         : settings.siteTheme === "SAO_JOAO"
                           ? "São João"
-                          : "Copa",
+                          : settings.siteTheme === "BLACK"
+                            ? "Black"
+                            : "Copa",
                     icon:
                       settings.siteTheme === "PADRAO"
                         ? Star
@@ -3725,7 +3910,9 @@ export function ManhiaAdminDashboard({
                         ? Heart
                         : settings.siteTheme === "SAO_JOAO"
                           ? FerrisWheel
-                          : Trophy,
+                          : settings.siteTheme === "BLACK"
+                            ? ShoppingBag
+                            : Trophy,
                   },
                   {
                     label: "Produto destaque",
@@ -3743,7 +3930,7 @@ export function ManhiaAdminDashboard({
                       key={item.label}
                       className="border-b border-white/10 p-5 last:border-b-0"
                     >
-                      <Icon className="h-5 w-5 text-[#f4d330]" />
+                      <Icon className="h-5 w-5 text-brand" />
                       <p className="mt-3 text-2xl font-bold">{item.value}</p>
                       <p className="mt-1 text-sm text-white/70">{item.label}</p>
                     </div>
@@ -3754,26 +3941,26 @@ export function ManhiaAdminDashboard({
           </section>
         ) : activeTab === "produtos" ? (
           <section className="space-y-5">
-            <div className="flex flex-col gap-3 rounded-[2rem] border border-[#d6e7a2] bg-white/95 p-5 shadow-lg shadow-green-900/5 sm:flex-row sm:items-center sm:justify-between">
-              <div><p className="text-xs font-bold uppercase tracking-wide text-[#618038]">Cardápio</p><h2 className="mt-1 text-2xl font-bold text-[#0b3d18]">Gerenciar produtos</h2></div>
-              <Button type="button" onClick={() => { resetForm(); setProductDialogOpen(true); }} className="rounded-full bg-[#1b7f31] text-white hover:bg-[#156326]"><Plus className="mr-2 h-4 w-4" />Novo produto</Button>
+            <div className="flex flex-col gap-3 rounded-2xl border border-border bg-white p-5 sm:flex-row sm:items-center sm:justify-between">
+              <div><p className="text-sm font-semibold text-ink-muted">Cardápio</p><h2 className="mt-1 text-2xl font-bold text-ink">Gerenciar produtos</h2></div>
+              <Button type="button" onClick={() => { resetForm(); setProductDialogOpen(true); }} className="rounded-full bg-brand text-white hover:bg-brand-dark"><Plus className="mr-2 h-4 w-4" />Novo produto</Button>
             </div>
             <Dialog open={productDialogOpen} onOpenChange={(open) => { setProductDialogOpen(open); if (!open && !saving) resetForm(); }}>
-              <DialogContent className="max-h-[90vh] overflow-y-auto border-[#d6e7a2] sm:max-w-2xl">
-                <DialogHeader><DialogTitle className="text-[#0b3d18]">{editingId ? "Editar produto" : "Novo produto"}</DialogTitle><DialogDescription>Preencha os dados que serão exibidos no cardápio.</DialogDescription></DialogHeader>
+              <DialogContent className="max-h-[90vh] overflow-y-auto border-border sm:max-w-2xl">
+                <DialogHeader><DialogTitle className="text-ink">{editingId ? "Editar produto" : "Novo produto"}</DialogTitle><DialogDescription>Preencha os dados que serão exibidos no cardápio.</DialogDescription></DialogHeader>
             <Card className="border-0 bg-white shadow-none">
-              <CardHeader className="border-b border-[#e4edc9] bg-[#fbfff0]">
-                <p className="text-xs font-bold uppercase tracking-wide text-[#618038]">
+              <CardHeader className="border-b border-border bg-cream">
+                <p className="text-sm font-semibold text-ink-muted">
                   Editor
                 </p>
-                <CardTitle className="text-[#0b3d18]">
+                <CardTitle className="text-ink">
                   {editingId ? "Editar produto" : "Novo produto"}
                 </CardTitle>
               </CardHeader>
               <CardContent>
                 <form className="space-y-4" onSubmit={handleSubmit}>
                   <div className="space-y-2">
-                    <label className="text-sm font-medium text-slate-700">
+                    <label className="text-sm font-medium text-ink-muted">
                       Nome do produto
                     </label>
                     <Input
@@ -3789,7 +3976,7 @@ export function ManhiaAdminDashboard({
                   </div>
 
                   <div className="space-y-2">
-                    <label className="text-sm font-medium text-slate-700">
+                    <label className="text-sm font-medium text-ink-muted">
                       Descrção
                     </label>
                     <Textarea
@@ -3806,7 +3993,7 @@ export function ManhiaAdminDashboard({
 
                   <div className="grid gap-4 sm:grid-cols-2">
                     <div className="space-y-2">
-                      <label className="text-sm font-medium text-slate-700">
+                      <label className="text-sm font-medium text-ink-muted">
                         Valor
                       </label>
                       <Input
@@ -3824,7 +4011,7 @@ export function ManhiaAdminDashboard({
                     </div>
 
                     <div className="space-y-2">
-                      <label className="text-sm font-medium text-slate-700">
+                      <label className="text-sm font-medium text-ink-muted">
                         Tipo
                       </label>
                       <Select
@@ -3851,7 +4038,7 @@ export function ManhiaAdminDashboard({
                           }));
                         }}
                       >
-                        <SelectTrigger className="h-10 w-full border-[#d6e7a2] bg-white text-sm text-slate-700">
+                        <SelectTrigger className="h-10 w-full border-border bg-white text-sm text-ink-muted">
                           <SelectValue placeholder="Selecione o tipo" />
                         </SelectTrigger>
                         <SelectContent>
@@ -3875,18 +4062,18 @@ export function ManhiaAdminDashboard({
                       </div>
                       <p className="text-xs text-pink-800">Condição exclusiva da área /confeiteira.</p>
                       <div className="grid gap-3 sm:grid-cols-2">
-                        <div><label className="text-sm font-medium text-slate-700">Preço para confeiteira</label><Input type="number" min="0" step="0.01" value={form.precoConfeiteira} onChange={(event) => setForm((current) => ({ ...current, precoConfeiteira: event.target.value }))} /></div>
-                        <div><label className="text-sm font-medium text-slate-700">Quantidade mínima</label><Input type="number" min="1" step="1" value={form.quantidadeMinimaConfeiteira} onChange={(event) => setForm((current) => ({ ...current, quantidadeMinimaConfeiteira: event.target.value }))} /></div>
+                        <div><label className="text-sm font-medium text-ink-muted">Preço para confeiteira</label><Input type="number" min="0" step="0.01" value={form.precoConfeiteira} onChange={(event) => setForm((current) => ({ ...current, precoConfeiteira: event.target.value }))} /></div>
+                        <div><label className="text-sm font-medium text-ink-muted">Quantidade mínima</label><Input type="number" min="1" step="1" value={form.quantidadeMinimaConfeiteira} onChange={(event) => setForm((current) => ({ ...current, quantidadeMinimaConfeiteira: event.target.value }))} /></div>
                       </div>
                     </div>
 
-                    <div className="flex items-start gap-3 rounded-2xl border border-[#d6e7a2] bg-[#f7fde7] px-4 py-3 sm:col-span-2">
+                    <div className="flex items-start gap-3 rounded-2xl border border-border bg-brand-soft px-4 py-3 sm:col-span-2">
                       <Checkbox id="produto-selecao-tipos" checked={form.precisaSelecaoDeTipos} onCheckedChange={(checked) => setForm((current) => ({ ...current, precisaSelecaoDeTipos: Boolean(checked) }))} />
-                      <label htmlFor="produto-selecao-tipos" className="text-sm leading-6 text-slate-600">Este produto exige seleção de tipos/sabores.</label>
+                      <label htmlFor="produto-selecao-tipos" className="text-sm leading-6 text-ink-muted">Este produto exige seleção de tipos/sabores.</label>
                     </div>
 
                     <div className="space-y-2">
-                      <label className="text-sm font-medium text-slate-700">
+                      <label className="text-sm font-medium text-ink-muted">
                         Total de unidades
                       </label>
                       <Input
@@ -3905,7 +4092,7 @@ export function ManhiaAdminDashboard({
                     </div>
 
                     <div className="space-y-2">
-                      <label className="text-sm font-medium text-slate-700">
+                      <label className="text-sm font-medium text-ink-muted">
                         Máximo de tipos por lote mínimo
                       </label>
                       <Input
@@ -3921,17 +4108,17 @@ export function ManhiaAdminDashboard({
                           }))
                         }
                       />
-                      <p className="text-xs text-slate-500">
+                      <p className="text-xs text-ink-muted">
                         Ex.: mínimo 100 e máximo 4 libera 4 tipos em 100 unidades e 8 tipos em 200.
                       </p>
                     </div>
 
                     {isComboCategory ? (
                       <div className="space-y-2 sm:col-span-2">
-                        <label className="text-sm font-medium text-slate-700">
+                        <label className="text-sm font-medium text-ink-muted">
                           Itens fixos do combo
                         </label>
-                        <div className="space-y-3 rounded-[1.4rem] border border-[#d6e7a2] bg-[#f7fde7] p-4">
+                        <div className="space-y-3 rounded-2xl border border-border bg-brand-soft p-4">
                           {form.comboItens.map((item, index) => (
                             <div
                               key={`combo-${index}`}
@@ -3945,7 +4132,7 @@ export function ManhiaAdminDashboard({
                                   })
                                 }
                                 placeholder={`Ex: item ${index + 1}`}
-                                className="border-[#d6e7a2] bg-white"
+                                className="border-border bg-white"
                               />
                               <Input
                                 type="number"
@@ -3957,13 +4144,13 @@ export function ManhiaAdminDashboard({
                                     quantidade: event.target.value,
                                   })
                                 }
-                                className="border-[#d6e7a2] bg-white"
+                                className="border-border bg-white"
                               />
                               <Button
                                 type="button"
                                 variant="outline"
                                 onClick={() => removeComboItem(index)}
-                                className="rounded-full border-[#d6e7a2] text-[#1b5e20] hover:bg-[#f7fde7]"
+                                className="rounded-full border-border text-brand hover:bg-brand-soft"
                               >
                                 <Trash2 className="mr-2 h-4 w-4" />
                                 Remover
@@ -3975,12 +4162,12 @@ export function ManhiaAdminDashboard({
                             type="button"
                             variant="outline"
                             onClick={addComboItem}
-                            className="rounded-full border-[#d6e7a2] text-[#1b5e20] hover:bg-[#f7fde7]"
+                            className="rounded-full border-border text-brand hover:bg-brand-soft"
                           >
                             <Plus className="mr-2 h-4 w-4" />
                             Adicionar item fixo
                           </Button>
-                          <p className="text-sm text-slate-500">
+                          <p className="text-sm text-ink-muted">
                             Para combo, as quantidades ficam travadas no
                             cadastro e entram prontas no pedido.
                           </p>
@@ -3990,10 +4177,10 @@ export function ManhiaAdminDashboard({
 
                     {!isComboCategory && form.precisaSelecaoDeTipos ? (
                       <div className="space-y-2 sm:col-span-2">
-                        <label className="text-sm font-medium text-slate-700">
+                        <label className="text-sm font-medium text-ink-muted">
                           Sabores sugeridos
                         </label>
-                        <div className="space-y-3 rounded-[1.4rem] border border-[#d6e7a2] bg-[#f7fde7] p-4">
+                        <div className="space-y-3 rounded-2xl border border-border bg-brand-soft p-4">
                           {form.saboresSugeridos.map((sabor, index) => (
                             <div
                               key={`sabor-${index}`}
@@ -4005,13 +4192,13 @@ export function ManhiaAdminDashboard({
                                   updateSabor(index, event.target.value)
                                 }
                                 placeholder={`Ex: sabor ${index + 1}`}
-                                className="flex-1 border-[#d6e7a2] bg-white"
+                                className="flex-1 border-border bg-white"
                               />
                               <Button
                                 type="button"
                                 variant="outline"
                                 onClick={() => removeSabor(index)}
-                                className="rounded-full border-[#d6e7a2] text-[#1b5e20] hover:bg-[#f7fde7]"
+                                className="rounded-full border-border text-brand hover:bg-brand-soft"
                               >
                                 <Trash2 className="mr-2 h-4 w-4" />
                                 Remover
@@ -4023,12 +4210,12 @@ export function ManhiaAdminDashboard({
                             type="button"
                             variant="outline"
                             onClick={addSabor}
-                            className="rounded-full border-[#d6e7a2] text-[#1b5e20] hover:bg-[#f7fde7]"
+                            className="rounded-full border-border text-brand hover:bg-brand-soft"
                           >
                             <Plus className="mr-2 h-4 w-4" />
                             Adicionar sabor
                           </Button>
-                          <p className="text-sm text-slate-500">
+                          <p className="text-sm text-ink-muted">
                             Cadastre cada tipo separadamente para a cliente
                             escolher um por vez na montagem.
                           </p>
@@ -4037,22 +4224,22 @@ export function ManhiaAdminDashboard({
                     ) : null}
 
                     <div className="space-y-2 sm:col-span-2">
-                      <label className="text-sm font-medium text-slate-700">Antecedência mínima (horas)</label>
+                      <label className="text-sm font-medium text-ink-muted">Antecedência mínima (horas)</label>
                       <Input type="number" min="0" step="1" value={form.antecedenciaMinimaHoras} onChange={(event) => setForm((current) => ({ ...current, antecedenciaMinimaHoras: event.target.value }))} placeholder={`Padrão da loja: ${settings.minimumLeadHours}h`} />
-                      <p className="text-xs text-slate-500">Deixe vazio para usar o padrão global da loja.</p>
+                      <p className="text-xs text-ink-muted">Deixe vazio para usar o padrão global da loja.</p>
                     </div>
 
                     <div className="space-y-2 sm:col-span-2">
-                      <label className="text-sm font-medium text-slate-700">
+                      <label className="text-sm font-medium text-ink-muted">
                         Foto do produto
                       </label>
-                      <label className="flex h-10 cursor-pointer items-center justify-center gap-2 rounded-md border border-dashed border-[#d6e7a2] bg-[#f7fde7] text-sm font-medium text-[#1b5e20] transition hover:bg-pink-100">
+                      <label className="flex h-10 cursor-pointer items-center justify-center gap-2 rounded-md border border-dashed border-border bg-brand-soft text-sm font-medium text-brand transition hover:bg-pink-100">
                         {uploading ? (
                           <LoaderCircle className="h-4 w-4 animate-spin" />
                         ) : (
                           <Upload className="h-4 w-4" />
                         )}
-                        {form.imagemBase64
+                        {previewImage
                           ? "Trocar imagem"
                           : "Selecionar imagem"}
                         <input
@@ -4066,7 +4253,7 @@ export function ManhiaAdminDashboard({
                   </div>
 
                   <div className="space-y-3">
-                    <div className="flex items-start gap-3 rounded-2xl border border-[#d6e7a2] bg-[#f7fde7] px-4 py-3">
+                    <div className="flex items-start gap-3 rounded-2xl border border-border bg-brand-soft px-4 py-3">
                       <Checkbox
                         id="produto-parcial"
                         checked={form.permitePagamentoParcial}
@@ -4079,13 +4266,13 @@ export function ManhiaAdminDashboard({
                       />
                       <label
                         htmlFor="produto-parcial"
-                        className="text-sm leading-6 text-slate-600"
+                        className="text-sm leading-6 text-ink-muted"
                       >
                         Permitir pagamento de 50% no checkout.
                       </label>
                     </div>
 
-                    <div className="flex items-start gap-3 rounded-2xl border border-[#d6e7a2] bg-[#f7fde7] px-4 py-3">
+                    <div className="flex items-start gap-3 rounded-2xl border border-border bg-brand-soft px-4 py-3">
                       <Checkbox
                         id="produto-promocao"
                         checked={form.emPromocao}
@@ -4099,13 +4286,13 @@ export function ManhiaAdminDashboard({
                       <div className="flex-1 space-y-3">
                         <label
                           htmlFor="produto-promocao"
-                          className="text-sm leading-6 text-slate-600"
+                          className="text-sm leading-6 text-ink-muted"
                         >
                           Destacar este produto como promoção.
                         </label>
                         {form.emPromocao ? (
                           <div className="grid gap-2 sm:max-w-48">
-                            <label className="text-xs font-bold uppercase tracking-wide text-[#618038]">
+                            <label className="text-sm font-semibold text-ink-muted">
                               Desconto (%)
                             </label>
                             <Input
@@ -4120,14 +4307,14 @@ export function ManhiaAdminDashboard({
                                   descontoPercentual: event.target.value,
                                 }))
                               }
-                              className="border-[#d6e7a2] bg-white"
+                              className="border-border bg-white"
                             />
                           </div>
                         ) : null}
                       </div>
                     </div>
 
-                    <div className="flex items-start gap-3 rounded-2xl border border-[#d6e7a2] bg-[#f7fde7] px-4 py-3">
+                    <div className="flex items-start gap-3 rounded-2xl border border-border bg-brand-soft px-4 py-3">
                       <Checkbox
                         id="produto-ativo"
                         checked={form.ativo}
@@ -4140,17 +4327,17 @@ export function ManhiaAdminDashboard({
                       />
                       <label
                         htmlFor="produto-ativo"
-                        className="text-sm leading-6 text-slate-600"
+                        className="text-sm leading-6 text-ink-muted"
                       >
                         Deixar visível no cardápio.
                       </label>
                     </div>
                   </div>
 
-                  {form.imagemBase64 && (
-                    <div className="relative aspect-[4/3] overflow-hidden rounded-3xl border border-[#d6e7a2] bg-[#f7fde7]">
+                  {previewImage && (
+                    <div className="relative aspect-[4/3] overflow-hidden rounded-3xl border border-border bg-brand-soft">
                       <Image
-                        src={form.imagemBase64}
+                        src={previewImage}
                         alt={form.nome || "Prévia do produto"}
                         fill
                         unoptimized
@@ -4163,7 +4350,7 @@ export function ManhiaAdminDashboard({
                     <Button
                       type="submit"
                       disabled={saving}
-                      className="rounded-full bg-[#1b7f31] text-white hover:bg-[#156326]"
+                      className="rounded-full bg-brand text-white hover:bg-brand-dark"
                     >
                       {saving ? (
                         <>
@@ -4185,7 +4372,7 @@ export function ManhiaAdminDashboard({
                         type="button"
                         variant="outline"
                         onClick={() => { resetForm(); setProductDialogOpen(false); }}
-                        className="rounded-full border-[#d6e7a2] text-[#1b5e20] hover:bg-[#f7fde7]"
+                        className="rounded-full border-border text-brand hover:bg-brand-soft"
                       >
                         Cancelar edição
                       </Button>
@@ -4197,33 +4384,33 @@ export function ManhiaAdminDashboard({
               </DialogContent>
             </Dialog>
 
-            <section className="overflow-hidden rounded-[1.4rem] border border-[#d6e7a2] bg-white shadow-sm">
-              <div className="flex flex-col gap-2 border-b border-[#e4edc9] bg-[#0b3d18] p-4 text-white sm:flex-row sm:items-center sm:justify-between">
+            <section className="overflow-hidden rounded-2xl border border-border bg-white shadow-sm">
+              <div className="flex flex-col gap-2 border-b border-border bg-brand-dark p-4 text-white sm:flex-row sm:items-center sm:justify-between">
                 <div>
-                  <p className="text-xs font-bold uppercase tracking-wide text-[#f4d330]">
+                  <p className="text-sm font-semibold text-brand">
                     Cardápio
                   </p>
                   <h2 className="text-xl font-bold">Produtos cadastrados</h2>
                 </div>
-                <Badge className="w-fit border-[#f4d330] bg-[#f4d330] text-[#0b3d18]">
+                <Badge className="w-fit border-notice bg-notice text-ink">
                   {produtos.length} item(ns)
                 </Badge>
               </div>
 
               {produtos.length === 0 ? (
-                <div className="p-10 text-center text-sm text-slate-500">
+                <div className="p-10 text-center text-sm text-ink-muted">
                   Nenhum produto cadastrado ainda.
                 </div>
               ) : (
-                <div className="divide-y divide-[#e4edc9]">
+                <div className="divide-y divide-[#f3dff0]">
                   {produtos.map((produto) => (
                     <article
                       key={produto.id}
-                      className="grid gap-4 p-4 transition hover:bg-[#fbfff0] md:grid-cols-[72px_1fr_auto] md:items-center"
+                      className="grid gap-4 p-4 transition hover:bg-cream md:grid-cols-[72px_1fr_auto] md:items-center"
                     >
-                      <div className="relative h-20 overflow-hidden rounded-xl border border-[#d6e7a2] bg-[#f7fde7] md:h-16">
+                      <div className="relative h-20 overflow-hidden rounded-xl border border-border bg-brand-soft md:h-16">
                         <Image
-                          src={produto.imagemBase64}
+                          src={produto.imagemUrl}
                           alt={produto.nome}
                           fill
                           unoptimized
@@ -4233,29 +4420,29 @@ export function ManhiaAdminDashboard({
 
                       <div className="min-w-0 space-y-2">
                         <div className="flex flex-wrap items-center gap-2">
-                          <h3 className="truncate text-lg font-bold text-[#0b3d18]">
+                          <h3 className="truncate text-lg font-bold text-ink">
                             {produto.nome}
                           </h3>
                           <Badge
                             className={
                               produto.ativo
-                                ? "border border-emerald-200 bg-emerald-50 text-emerald-700"
-                                : "border border-slate-200 bg-slate-100 text-slate-600"
+                                ? "border border-open/30 bg-open-soft text-open"
+                                : "border border-border bg-brand-soft text-ink-muted"
                             }
                           >
                             {produto.ativo ? "Ativo" : "Oculto"}
                           </Badge>
                           {produto.emPromocao ? (
-                            <Badge className="border border-[#f4d330] bg-[#fff3a8] text-[#735600]">
+                            <Badge className="border border-notice bg-notice text-notice-ink">
                               Promoção {Number(produto.descontoPercentual || 0)}
                               %
                             </Badge>
                           ) : null}
                         </div>
-                        <p className="line-clamp-2 text-sm leading-6 text-[#48654f]">
+                        <p className="line-clamp-2 text-sm leading-6 text-ink-muted">
                           {produto.descricao}
                         </p>
-                        <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-[#618038]">
+                        <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-ink-muted">
                           <span>
                             {produto.productTypeName || produto.categoria}
                           </span>
@@ -4274,10 +4461,10 @@ export function ManhiaAdminDashboard({
                         {produto.emPromocao &&
                         Number(produto.descontoPercentual || 0) > 0 ? (
                           <div className="text-left md:text-right">
-                            <p className="text-sm text-slate-400 line-through">
+                            <p className="text-sm text-ink-muted line-through">
                               {formatCurrency(Number(produto.preco))}
                             </p>
-                            <p className="text-xl font-bold text-[#0b3d18]">
+                            <p className="text-xl font-bold text-ink">
                               {formatCurrency(
                                 Number(produto.preco) *
                                   (1 -
@@ -4287,7 +4474,7 @@ export function ManhiaAdminDashboard({
                             </p>
                           </div>
                         ) : (
-                          <p className="text-xl font-bold text-[#0b3d18]">
+                          <p className="text-xl font-bold text-ink">
                             {formatCurrency(Number(produto.preco))}
                           </p>
                         )}
@@ -4297,20 +4484,20 @@ export function ManhiaAdminDashboard({
                             variant="outline"
                             size="sm"
                             onClick={() => handleEdit(produto)}
-                            className="rounded-full border-[#d6e7a2] text-[#1b5e20] hover:bg-[#f7fde7]"
+                            className="rounded-full border-border text-brand hover:bg-brand-soft"
                           >
                             <Pencil className="mr-2 h-4 w-4" />
                             Editar
                           </Button>
                           {!produto.ativo ? (
-                            <Button type="button" variant="outline" size="sm" onClick={() => { handleEdit(produto); setForm((current) => ({ ...current, ativo: true })); }} className="rounded-full border-emerald-200 text-emerald-700 hover:bg-emerald-50">Reativar</Button>
+                            <Button type="button" variant="outline" size="sm" onClick={() => { handleEdit(produto); setForm((current) => ({ ...current, ativo: true })); }} className="rounded-full border-open/30 text-open hover:bg-open-soft">Reativar</Button>
                           ) : null}
                           <Button
                             asChild
                             type="button"
                             variant="outline"
                             size="sm"
-                            className="rounded-full border-[#d6e7a2] text-[#1b5e20] hover:bg-[#f7fde7]"
+                            className="rounded-full border-border text-brand hover:bg-brand-soft"
                           >
                             <Link href={`/pedido/${produto.slug}`}>Ver</Link>
                           </Button>
@@ -4320,7 +4507,7 @@ export function ManhiaAdminDashboard({
                             size="sm"
                             disabled={deletingId === produto.id}
                             onClick={() => void handleDelete(produto.id)}
-                            className="rounded-full border-red-200 text-red-600 hover:bg-red-50 hover:text-red-700"
+                            className="rounded-full border-closed/30 text-closed hover:bg-closed-soft hover:text-closed"
                           >
                             <Trash2 className="mr-2 h-4 w-4" />
                             {deletingId === produto.id
@@ -4344,9 +4531,9 @@ export function ManhiaAdminDashboard({
           if (!sendingMessages) setMessageDialogOpen(open);
         }}
       >
-        <DialogContent className="border-[#d6e7a2] sm:max-w-xl">
+        <DialogContent className="border-border sm:max-w-xl">
           <DialogHeader>
-            <DialogTitle className="text-[#0b3d18]">Mensagem para clientes</DialogTitle>
+            <DialogTitle className="text-ink">Mensagem para clientes</DialogTitle>
             <DialogDescription>
               Envia uma mensagem individual para cada telefone único de pedidos não cancelados.
               {customerCount === null ? " Carregando contatos..." : ` ${customerCount} cliente(s) serão incluídos.`}
@@ -4355,7 +4542,7 @@ export function ManhiaAdminDashboard({
 
           <div className="space-y-4">
             <div className="space-y-2">
-              <label htmlFor="bulk-message" className="text-sm font-semibold text-slate-700">Mensagem</label>
+              <label htmlFor="bulk-message" className="text-sm font-semibold text-ink-muted">Mensagem</label>
               <Textarea
                 id="bulk-message"
                 value={bulkMessage}
@@ -4365,11 +4552,11 @@ export function ManhiaAdminDashboard({
                 placeholder="Escreva aqui a mensagem..."
                 onChange={(event) => setBulkMessage(event.target.value)}
               />
-              <p className="text-right text-xs text-slate-500">{bulkMessage.length}/1.500</p>
+              <p className="text-right text-xs text-ink-muted">{bulkMessage.length}/1.500</p>
             </div>
 
             <div className="space-y-2">
-              <label htmlFor="message-delay" className="text-sm font-semibold text-slate-700">Intervalo entre mensagens (segundos)</label>
+              <label htmlFor="message-delay" className="text-sm font-semibold text-ink-muted">Intervalo entre mensagens (segundos)</label>
               <Input
                 id="message-delay"
                 type="number"
@@ -4379,12 +4566,12 @@ export function ManhiaAdminDashboard({
                 disabled={sendingMessages}
                 onChange={(event) => setMessageDelaySeconds(event.target.value)}
               />
-              <p className="text-xs text-amber-700">O mínimo é 10 segundos. O intervalo reduz rajadas, mas não elimina o risco de bloqueio pelo WhatsApp.</p>
-              <p className="text-xs text-slate-500">Mantenha esta página aberta até o envio terminar.</p>
+              <p className="text-xs text-notice-ink">O mínimo é 10 segundos. O intervalo reduz rajadas, mas não elimina o risco de bloqueio pelo WhatsApp.</p>
+              <p className="text-xs text-ink-muted">Mantenha esta página aberta até o envio terminar.</p>
             </div>
 
             {sendingMessages || messageProgress.processed > 0 ? (
-              <div className="rounded-xl bg-[#f7fde7] p-3 text-sm text-[#284a2e]">
+              <div className="rounded-xl bg-brand-soft p-3 text-sm text-ink">
                 Processados: {messageProgress.processed}/{customerCount ?? "…"} · Enviados: {messageProgress.sent} · Falhas: {messageProgress.failed}
               </div>
             ) : null}
@@ -4403,7 +4590,7 @@ export function ManhiaAdminDashboard({
               type="button"
               disabled={sendingMessages || customerCount === null || customerCount === 0 || !bulkMessage.trim()}
               onClick={() => void sendBulkMessage()}
-              className="bg-[#1b7f31] text-white hover:bg-[#156326]"
+              className="bg-brand text-white hover:bg-brand-dark"
             >
               {sendingMessages ? <LoaderCircle className="mr-2 h-4 w-4 animate-spin" /> : <MessageCircle className="mr-2 h-4 w-4" />}
               {sendingMessages ? "Enviando..." : "Enviar para todos"}
@@ -4419,7 +4606,7 @@ export function ManhiaAdminDashboard({
         }}
       >
         <DialogContent
-          className="max-h-[calc(100vh-2rem)] overflow-y-auto border-[#d6e7a2] sm:max-w-2xl"
+          className="max-h-[calc(100vh-2rem)] overflow-y-auto border-border sm:max-w-2xl"
           onInteractOutside={(event) => {
             if ((event.target as HTMLElement).closest(".pac-container")) event.preventDefault();
           }}
@@ -4427,7 +4614,7 @@ export function ManhiaAdminDashboard({
           {selectedPedido ? (
             <>
               <DialogHeader>
-                <DialogTitle className="text-[#0b3d18]">
+                <DialogTitle className="text-ink">
                   Pedido {selectedPedido.codigo}
                 </DialogTitle>
                 <DialogDescription>
@@ -4436,25 +4623,25 @@ export function ManhiaAdminDashboard({
               </DialogHeader>
 
               <div className="grid gap-3 text-sm sm:grid-cols-2">
-                <div className="rounded-xl bg-[#f7fde7] p-3">
-                  <p className="font-semibold text-[#1b5e20]">Entrega</p>
-                  <p className="mt-1 text-slate-700">{formatDateTime(selectedPedido.dataEntrega)}</p>
+                <div className="rounded-xl bg-brand-soft p-3">
+                  <p className="font-semibold text-brand">Entrega</p>
+                  <p className="mt-1 text-ink-muted">{formatDateTime(selectedPedido.dataEntrega)}</p>
                 </div>
-                <div className="rounded-xl bg-[#f7fde7] p-3">
-                  <p className="font-semibold text-[#1b5e20]">Pagamento</p>
-                  <p className="mt-1 text-slate-700">{selectedPedido.metodoPagamentoLabel} • {selectedPedido.percentualPagamento}% agora</p>
-                  <p className="font-bold text-[#0b3d18]">{formatCurrency(Number(selectedPedido.totalCobrado))}</p>
+                <div className="rounded-xl bg-brand-soft p-3">
+                  <p className="font-semibold text-brand">Pagamento</p>
+                  <p className="mt-1 text-ink-muted">{selectedPedido.metodoPagamentoLabel} • {selectedPedido.percentualPagamento}% agora</p>
+                  <p className="font-bold text-ink">{formatCurrency(Number(selectedPedido.totalCobrado))}</p>
                 </div>
-                <div className="rounded-xl bg-[#f7fde7] p-3 sm:col-span-2">
-                  <p className="font-semibold text-[#1b5e20]">Produto e itens</p>
-                  <p className="mt-1 text-slate-700">{selectedPedido.produtoNomeSnapshot} • {selectedPedido.totalUnidades} unidades • {selectedPedido.totalTipos} tipos</p>
-                  <ul className="mt-2 space-y-1 text-slate-700">
+                <div className="rounded-xl bg-brand-soft p-3 sm:col-span-2">
+                  <p className="font-semibold text-brand">Produto e itens</p>
+                  <p className="mt-1 text-ink-muted">{selectedPedido.produtoNomeSnapshot} • {selectedPedido.totalUnidades} unidades • {selectedPedido.totalTipos} tipos</p>
+                  <ul className="mt-2 space-y-1 text-ink-muted">
                     {selectedPedido.itens.map((item) => <li key={item.id}>{item.tipo}: {item.quantidade} un</li>)}
                   </ul>
                 </div>
-                <div className="rounded-xl bg-[#f7fde7] p-3 sm:col-span-2">
-                  <p className="font-semibold text-[#1b5e20]">Observações</p>
-                  <p className="mt-1 whitespace-pre-wrap text-slate-700">{selectedPedido.observacoes || "Sem observações."}</p>
+                <div className="rounded-xl bg-brand-soft p-3 sm:col-span-2">
+                  <p className="font-semibold text-brand">Observações</p>
+                  <p className="mt-1 whitespace-pre-wrap text-ink-muted">{selectedPedido.observacoes || "Sem observações."}</p>
                 </div>
               </div>
 
@@ -4464,7 +4651,7 @@ export function ManhiaAdminDashboard({
                   type="button"
                   disabled={printingPedidoId === selectedPedido.id}
                   onClick={() => void handlePrint(selectedPedido.id)}
-                  className="bg-[#1b7f31] text-white hover:bg-[#156326]"
+                  className="bg-brand text-white hover:bg-brand-dark"
                 >
                   <Printer className="mr-2 h-4 w-4" />
                   {printingPedidoId === selectedPedido.id ? "Enviando..." : "Imprimir"}
@@ -4481,29 +4668,33 @@ export function ManhiaAdminDashboard({
           if (!open) setSelectedSimpleOrder(null);
         }}
       >
-        <DialogContent className="max-h-[calc(100vh-2rem)] overflow-y-auto border-[#d6e7a2] sm:max-w-2xl">
+        <DialogContent className="max-h-[calc(100vh-2rem)] overflow-y-auto border-border sm:max-w-2xl">
           {selectedSimpleOrder ? (
             <>
               <DialogHeader>
-                <DialogTitle className="text-[#0b3d18]">Pedido {getSimpleOrderCode(selectedSimpleOrder)}{selectedSimpleOrder.isConfeiteira ? " • Confeiteira" : ""}</DialogTitle>
+                <DialogTitle className="text-ink">Pedido {getSimpleOrderCode(selectedSimpleOrder)}{selectedSimpleOrder.isConfeiteira ? " • Confeiteira" : ""}</DialogTitle>
                 <DialogDescription>{selectedSimpleOrder.customerName || "Cliente não informado"}{selectedSimpleOrder.customerPhone ? ` • ${selectedSimpleOrder.customerPhone}` : ""}</DialogDescription>
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  <OrderStatusBadge status={selectedSimpleOrder.status} />
+                  <OrderOriginBadge source={selectedSimpleOrder.source} />
+                </div>
               </DialogHeader>
 
               <div className="grid gap-3 text-sm sm:grid-cols-2">
-                <div className="rounded-xl bg-[#f7fde7] p-3">
-                  <p className="font-semibold text-[#1b5e20]">Entrega/retirada</p>
-                  <p className="mt-1 text-slate-700">{formatDateTime(getSimpleOrderDate(selectedSimpleOrder))}</p>
-                  <p className="mt-1 text-slate-700">{selectedSimpleOrder.fulfillmentType === "DELIVERY" ? selectedSimpleOrder.deliveryAddress || "Entrega" : "Retirada"}</p>
-                  {selectedSimpleOrder.deliveryReference ? <p className="mt-1 text-slate-700">Referência: {selectedSimpleOrder.deliveryReference}</p> : null}
+                <div className="rounded-xl bg-brand-soft p-3">
+                  <p className="font-semibold text-brand">Entrega/retirada</p>
+                  <p className="mt-1 text-ink-muted">{formatDateTime(getSimpleOrderDate(selectedSimpleOrder))}</p>
+                  <p className="mt-1 text-ink-muted">{selectedSimpleOrder.fulfillmentType === "DELIVERY" ? selectedSimpleOrder.deliveryAddress || "Entrega" : "Retirada"}</p>
+                  {selectedSimpleOrder.deliveryReference ? <p className="mt-1 text-ink-muted">Referência: {selectedSimpleOrder.deliveryReference}</p> : null}
                 </div>
-                <div className="rounded-xl bg-[#f7fde7] p-3">
-                  <p className="font-semibold text-[#1b5e20]">Pagamento</p>
-                  <p className="mt-1 text-slate-700">{selectedSimpleOrder.paymentMethodLabel} • {selectedSimpleOrder.paymentPercentage}% agora</p>
-                  <p className="font-bold text-[#0b3d18]">{formatCurrency(Number(selectedSimpleOrder.chargedAmount || selectedSimpleOrder.totalAmount))}</p>
+                <div className="rounded-xl bg-brand-soft p-3">
+                  <p className="font-semibold text-brand">Pagamento</p>
+                  <p className="mt-1 text-ink-muted">{selectedSimpleOrder.paymentMethodLabel} • {selectedSimpleOrder.paymentPercentage}% agora</p>
+                  <p className="font-bold text-ink">{formatCurrency(Number(selectedSimpleOrder.chargedAmount || selectedSimpleOrder.totalAmount))}</p>
                 </div>
-                <div className="rounded-xl bg-[#f7fde7] p-3 sm:col-span-2">
-                  <p className="font-semibold text-[#1b5e20]">Itens</p>
-                  <ul className="mt-2 space-y-1 text-slate-700">
+                <div className="rounded-xl bg-brand-soft p-3 sm:col-span-2">
+                  <p className="font-semibold text-brand">Itens</p>
+                  <ul className="mt-2 space-y-1 text-ink-muted">
                     {selectedSimpleOrder.items.map((item) => <li key={item.id}>{item.productName} ({item.productType}) — {item.quantity} x {formatCurrency(Number(item.unitPrice))}</li>)}
                   </ul>
                 </div>
@@ -4512,7 +4703,18 @@ export function ManhiaAdminDashboard({
               <DialogFooter>
                 <Button type="button" variant="outline" onClick={() => setSelectedSimpleOrder(null)}>Fechar</Button>
                 <Button type="button" variant="outline" onClick={() => openSimpleOrderEditor(selectedSimpleOrder)}>Alterar pedido</Button>
-                <Button type="button" disabled={printingPedidoId === selectedSimpleOrder.id} onClick={() => void handlePrintSimpleOrder(selectedSimpleOrder.id)} className="bg-[#1b7f31] text-white hover:bg-[#156326]">
+                {selectedSimpleOrder.status === "PENDING" ? (
+                  <Button type="button" disabled={statusLoadingId === selectedSimpleOrder.id} onClick={() => void handleConfirmSimpleOrderManualPayment(selectedSimpleOrder)} className="bg-emerald-700 text-white hover:bg-emerald-800">
+                    <CheckCheck className="mr-2 h-5 w-5" />
+                    Confirmar pagamento
+                  </Button>
+                ) : null}
+                {getNextSimpleOrderStatus(selectedSimpleOrder.status) ? (
+                  <Button type="button" disabled={statusLoadingId === selectedSimpleOrder.id} onClick={() => void handleUpdateSimpleOrderStatus(selectedSimpleOrder.id, getNextSimpleOrderStatus(selectedSimpleOrder.status)!)} className="bg-sky-800 text-white hover:bg-sky-900">
+                    {advanceLabel(getNextSimpleOrderStatus(selectedSimpleOrder.status))}
+                  </Button>
+                ) : null}
+                <Button type="button" disabled={printingPedidoId === selectedSimpleOrder.id} onClick={() => void handlePrintSimpleOrder(selectedSimpleOrder.id)} className="bg-brand text-white hover:bg-brand-dark">
                   <Printer className="mr-2 h-4 w-4" />
                   {printingPedidoId === selectedSimpleOrder.id ? "Enviando..." : "Imprimir"}
                 </Button>
@@ -4523,42 +4725,42 @@ export function ManhiaAdminDashboard({
       </Dialog>
 
       <Dialog open={editingSimpleOrder !== null} onOpenChange={(open) => { if (!open && !savingOrderEdit) setEditingSimpleOrder(null); }}>
-        <DialogContent className="max-h-[calc(100vh-2rem)] overflow-y-auto border-[#d6e7a2] sm:max-w-2xl" onInteractOutside={(event) => { if ((event.target as HTMLElement).closest(".pac-container")) event.preventDefault(); }}>
+        <DialogContent className="max-h-[calc(100vh-2rem)] overflow-y-auto border-border sm:max-w-2xl" onInteractOutside={(event) => { if ((event.target as HTMLElement).closest(".pac-container")) event.preventDefault(); }}>
           <DialogHeader>
-            <DialogTitle className="text-[#0b3d18]">Alterar pedido</DialogTitle>
+            <DialogTitle className="text-ink">Alterar pedido</DialogTitle>
             <DialogDescription>O cliente receberá uma confirmação da alteração. O saldo será cobrado pelo checkout seguro quando o pedido estiver pronto.</DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
-            <div className="grid gap-3 rounded-xl bg-[#f7fde7] p-3 sm:grid-cols-2">
-              <div className="space-y-1"><label className="text-xs font-bold uppercase tracking-wide text-[#52705a]">Data e hora da retirada/entrega</label><Input type="datetime-local" value={orderEditScheduledAt} onChange={(event) => setOrderEditScheduledAt(event.target.value)} /></div>
-              <div className="space-y-1"><label className="text-xs font-bold uppercase tracking-wide text-[#52705a]">Valor já pago (R$)</label><Input type="number" min="0" step="0.01" value={orderEditPaidAmount} onChange={(event) => setOrderEditPaidAmount(event.target.value)} /><p className="text-xs text-slate-500">Informe o valor efetivamente recebido. O saldo será recalculado.</p></div>
+            <div className="grid gap-3 rounded-xl bg-brand-soft p-3 sm:grid-cols-2">
+              <div className="space-y-1"><label className="text-sm font-semibold text-ink-muted">Data e hora da retirada/entrega</label><Input type="datetime-local" value={orderEditScheduledAt} onChange={(event) => setOrderEditScheduledAt(event.target.value)} /></div>
+              <div className="space-y-1"><label className="text-sm font-semibold text-ink-muted">Valor já pago (R$)</label><Input type="number" min="0" step="0.01" value={orderEditPaidAmount} onChange={(event) => setOrderEditPaidAmount(event.target.value)} /><p className="text-xs text-ink-muted">Informe o valor efetivamente recebido. O saldo será recalculado.</p></div>
             </div>
             <div className="space-y-3">
-              <div><p className="text-xs font-black uppercase tracking-[0.16em] text-[#618038]">Produtos e quantidades</p><p className="mt-1 text-sm text-slate-500">Ajuste cada produto e a composição dos sabores, como no carrinho.</p></div>
+              <div><p className="text-xs font-black uppercase tracking-[0.16em] text-ink-muted">Produtos e quantidades</p><p className="mt-1 text-sm text-ink-muted">Ajuste cada produto e a composição dos sabores, como no carrinho.</p></div>
               {orderEditItems.map((item, index) => (
-                <div key={`${item.productId}-${index}`} className="rounded-2xl border border-[#d6e7a2] bg-[#f7fde7] p-3 shadow-sm">
+                <div key={`${item.productId}-${index}`} className="rounded-2xl border border-border bg-brand-soft p-3 shadow-sm">
                   <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_110px_auto]">
-                    <div className="space-y-1"><label className="text-xs font-bold uppercase tracking-wide text-[#52705a]">Produto</label><Select value={item.productId} onValueChange={(value) => setOrderEditItems((current) => current.map((entry, entryIndex) => entryIndex === index ? { ...entry, productId: value, selectedItems: [{ tipo: "", quantidade: "0" }] } : entry))}>
+                    <div className="space-y-1"><label className="text-sm font-semibold text-ink-muted">Produto</label><Select value={item.productId} onValueChange={(value) => setOrderEditItems((current) => current.map((entry, entryIndex) => entryIndex === index ? { ...entry, productId: value, selectedItems: [{ tipo: "", quantidade: "0" }] } : entry))}>
                     <SelectTrigger className="bg-white"><SelectValue placeholder="Produto" /></SelectTrigger>
                     <SelectContent>{produtos.filter((product) => product.ativo && (!editingSimpleOrder?.isConfeiteira || product.ativoConfeiteira)).map((product) => <SelectItem key={product.id} value={product.id}>{product.nome}</SelectItem>)}</SelectContent>
                     </Select></div>
-                    <div className="space-y-1"><label className="text-xs font-bold uppercase tracking-wide text-[#52705a]">Quantidade</label><Input className="bg-white text-center font-bold" type="number" min="1" value={item.quantity} onChange={(event) => setOrderEditItems((current) => current.map((entry, entryIndex) => entryIndex === index ? { ...entry, quantity: event.target.value } : entry))} /></div>
-                    <Button type="button" variant="outline" className="self-end border-red-200 text-red-700 hover:bg-red-50" disabled={orderEditItems.length === 1} onClick={() => setOrderEditItems((current) => current.filter((_, entryIndex) => entryIndex !== index))}>Remover</Button>
+                    <div className="space-y-1"><label className="text-sm font-semibold text-ink-muted">Quantidade</label><Input className="bg-white text-center font-bold" type="number" min="1" value={item.quantity} onChange={(event) => setOrderEditItems((current) => current.map((entry, entryIndex) => entryIndex === index ? { ...entry, quantity: event.target.value } : entry))} /></div>
+                    <Button type="button" variant="outline" className="self-end border-closed/30 text-closed hover:bg-closed-soft" disabled={orderEditItems.length === 1} onClick={() => setOrderEditItems((current) => current.filter((_, entryIndex) => entryIndex !== index))}>Remover</Button>
                   </div>
                   {(() => { const product = produtos.find((candidate) => candidate.id === item.productId); return product?.precisaSelecaoDeTipos ? <OrderEditFlavorPicker product={product} flavors={item.selectedItems} onChange={(selectedItems) => setOrderEditItems((current) => current.map((entry, entryIndex) => entryIndex === index ? { ...entry, selectedItems } : entry))} /> : null; })()}
                 </div>
               ))}
-              <Button type="button" variant="outline" className="w-full border-dashed border-[#91b34a] text-[#1b5e20] hover:bg-[#f7fde7]" onClick={() => setOrderEditItems((current) => [...current, { productId: produtos.find((product) => product.ativo && (!editingSimpleOrder?.isConfeiteira || product.ativoConfeiteira))?.id || "", quantity: "1", selectedItems: [{ tipo: "", quantidade: "0" }] }])}>+ Adicionar produto</Button>
+              <Button type="button" variant="outline" className="w-full border-dashed border-brand-line text-brand hover:bg-brand-soft" onClick={() => setOrderEditItems((current) => [...current, { productId: produtos.find((product) => product.ativo && (!editingSimpleOrder?.isConfeiteira || product.ativoConfeiteira))?.id || "", quantity: "1", selectedItems: [{ tipo: "", quantidade: "0" }] }])}>+ Adicionar produto</Button>
             </div>
-            <div className="space-y-2 rounded-xl bg-[#f7fde7] p-3">
-              <p className="text-sm font-semibold text-[#1b5e20]">Entrega</p>
+            <div className="space-y-2 rounded-xl bg-brand-soft p-3">
+              <p className="text-sm font-semibold text-brand">Entrega</p>
               <Select value={orderEditFulfillment} onValueChange={(value) => setOrderEditFulfillment(value as "PICKUP" | "DELIVERY")}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="PICKUP">Retirada</SelectItem><SelectItem value="DELIVERY">Entrega</SelectItem></SelectContent></Select>
               {orderEditFulfillment === "DELIVERY" ? <div className="grid gap-2 sm:grid-cols-3"><Input ref={orderEditAddressRef} value={orderEditAddress} onChange={(event) => setOrderEditAddress(event.target.value)} placeholder="Endereço (selecione no Google Maps)" /><Input value={orderEditNeighborhood} onChange={(event) => setOrderEditNeighborhood(event.target.value)} placeholder="Bairro" /><Input value={orderEditReference} onChange={(event) => setOrderEditReference(event.target.value)} placeholder="Referência" /></div> : null}
             </div>
           </div>
-          <DialogFooter><Button type="button" variant="outline" disabled={savingOrderEdit} onClick={() => setEditingSimpleOrder(null)}>Cancelar</Button><Button type="button" disabled={savingOrderEdit} onClick={() => void saveSimpleOrderEdit()} className="bg-[#1b7f31] text-white hover:bg-[#156326]">{savingOrderEdit ? "Salvando..." : "Salvar alteração"}</Button></DialogFooter>
+          <DialogFooter><Button type="button" variant="outline" disabled={savingOrderEdit} onClick={() => setEditingSimpleOrder(null)}>Cancelar</Button><Button type="button" disabled={savingOrderEdit} onClick={() => void saveSimpleOrderEdit()} className="bg-brand text-white hover:bg-brand-dark">{savingOrderEdit ? "Salvando..." : "Salvar alteração"}</Button></DialogFooter>
         </DialogContent>
       </Dialog>
-    </main>
+    </div>
   );
 }

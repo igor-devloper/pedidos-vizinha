@@ -4,7 +4,11 @@ import {
   updateBotOrder,
   type BotOrder,
 } from "./bot-order-repository.js";
+import { extractPayment } from "./agent/payment-parse.js";
+import { handleAgentTurn } from "./agent/turn.js";
 import { config } from "./config.js";
+import { getStoreHours } from "./store-hours.js";
+import { getActivePause } from "./conversation-repository.js";
 import { requestWhatsappOrder } from "./internal-order-client.js";
 import { findMatchingFlow } from "./flow-repository.js";
 import { runSalesAgent } from "./gemini-sales-agent.js";
@@ -13,7 +17,7 @@ import { getOrCreateLead, updateLead, type BotLead } from "./lead-repository.js"
 import { logger } from "./logger.js";
 import { formatProductPriceForCustomer, listActiveProducts } from "./product-repository.js";
 import type { InboundMessageJob } from "./types.js";
-import { getOrCreateDraft, markSiteLinkSent, patchDraft, type WhatsappDraft } from "./whatsapp-draft-repository.js";
+import { expireDraftIfStale, getOrCreateDraft, markSiteLinkSent, patchDraft, type WhatsappDraft } from "./whatsapp-draft-repository.js";
 import { getMissingDraftField, getNextDraftQuestion as getCanonicalNextDraftQuestion, normalizeFulfillmentType, parseBrazilianScheduledAt } from "./whatsapp-draft-state.js";
 import {
   buildAwaitingAnalysisMessage,
@@ -45,44 +49,19 @@ import {
   formatWhatsAppMessage,
 } from "./whatsapp-format.js";
 
-function isOutsideBusinessHours(now = new Date()) {
-  const weekday = new Intl.DateTimeFormat("en-US", {
-    timeZone: "America/Sao_Paulo",
-    weekday: "short",
-  }).format(now);
-  const hourMinute = new Intl.DateTimeFormat("sv-SE", {
-    timeZone: "America/Sao_Paulo",
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-  }).formatToParts(now);
-  const hour = Number(hourMinute.find((part) => part.type === "hour")?.value || 0);
-  const minute = Number(hourMinute.find((part) => part.type === "minute")?.value || 0);
-  const totalMinutes = hour * 60 + minute;
-  const map = {
-    Sun: { open: 9 * 60, close: 13 * 60 },
-    Mon: null,
-    Tue: { open: 10 * 60, close: 17 * 60 },
-    Wed: { open: 10 * 60, close: 17 * 60 },
-    Thu: { open: 10 * 60, close: 17 * 60 },
-    Fri: { open: 10 * 60, close: 17 * 60 },
-    Sat: { open: 10 * 60, close: 17 * 60 },
-  } as const;
-
-  const schedule = map[weekday as keyof typeof map];
-  if (!schedule) {
-    return true;
-  }
-
-  return totalMinutes < schedule.open || totalMinutes > schedule.close;
-}
-
-function appendOutsideHoursNotice(text: string) {
-  if (!isOutsideBusinessHours()) {
+/** Aviso de "fora do horário" com o horário REAL do painel. Sem resposta do site, não afirma nada. */
+async function appendOutsideHoursNotice(text: string) {
+  const hours = await getStoreHours();
+  if (!hours || hours.openNow) {
     return text;
   }
 
-  return `${text}\n\n⏰ *Aviso de horario*\nAgora estamos fora do horario de atendimento.\nHorario da Vizinha: ${config.pickupHours}\nSe voce abrir o site neste momento, ele pode aparecer como fechado.`;
+  return `${text}
+
+⏰ *Aviso de horario*
+Agora estamos fora do horario de atendimento.
+Horario da Vizinha: ${hours.summary}
+Voce ja pode encomendar para os dias em que abrimos.`;
 }
 
 function normalizeText(value: string) {
@@ -368,10 +347,11 @@ async function buildSupportReply(text: string) {
   const normalized = normalizeText(text);
 
   if (isHoursQuestion(normalized)) {
+    const hours = await getStoreHours();
     return formatWhatsAppMessage([
       "🕒 *Horário da Vizinha*",
       [
-        `Atendemos ${config.pickupHours}`,
+        hours ? `Atendemos: ${hours.summary}.` : "Não consegui consultar o horário agora. Veja no site ou aguarde a Vizinha.",
         "⏰ A tolerância de atraso é de 15 minutos para ambas as partes.",
       ],
     ]);
@@ -476,7 +456,7 @@ async function maybeHandleDeliveryRequest(job: InboundMessageJob, lead: BotLead)
 }
 
 async function sendAndTrack(job: InboundMessageJob, lead: BotLead | null, text: string) {
-  const outboundText = !lead?.lastOutboundText ? appendOutsideHoursNotice(text) : text;
+  const outboundText = !lead?.lastOutboundText ? await appendOutsideHoursNotice(text) : text;
   logger.info(
     {
       instanceId: job.instanceId,
@@ -505,7 +485,7 @@ async function sendTextToNumber(
   text: string,
   options?: { appendOutsideHoursNotice?: boolean }
 ) {
-  const outboundText = options?.appendOutsideHoursNotice ? appendOutsideHoursNotice(text) : text;
+  const outboundText = options?.appendOutsideHoursNotice ? await appendOutsideHoursNotice(text) : text;
   await instanceManager.sendText(instanceId, normalizeOutboundNumber(number), outboundText);
 }
 
@@ -761,7 +741,11 @@ async function maybeHandleSalesAgent(job: InboundMessageJob, lead: BotLead, draf
     else delete extracted.scheduledAt;
     if (!extracted.customerName && agentResult.nome) extracted.customerName = agentResult.nome;
     if (typeof extracted.phone === "string") extracted.phone = extracted.phone.replace(/\D/g, "");
-    const allowed = ["phone", "customerName", "customerEmail", "fulfillmentType", "scheduledAt", "deliveryStreet", "deliveryNumber", "deliveryNeighborhood", "deliveryReference", "paymentMethod", "paymentPercentage", "items"];
+    // O cliente respondeu o pagamento ("50% no crédito") mas o modelo não extraiu: o código lê da mensagem.
+    const typedPayment = extractPayment(job.text);
+    if (!extracted.paymentPercentage && !draft.paymentPercentage && typedPayment.percentual) extracted.paymentPercentage = typedPayment.percentual;
+    if (!extracted.paymentMethod && !draft.paymentMethod && typedPayment.forma) extracted.paymentMethod = typedPayment.forma.toUpperCase();
+    const allowed =["phone", "customerName", "customerEmail", "fulfillmentType", "scheduledAt", "deliveryStreet", "deliveryNumber", "deliveryNeighborhood", "deliveryReference", "paymentMethod", "paymentPercentage", "items"];
     const patch = Object.fromEntries(allowed.filter((key) => extracted[key] !== undefined && extracted[key] !== null && extracted[key] !== ""
       && JSON.stringify(extracted[key]) !== JSON.stringify(draft[key as keyof WhatsappDraft])).map((key) => [key, extracted[key]]));
     patch.lastCustomerMessageAt = new Date();
@@ -949,13 +933,45 @@ export async function processInboundMessage(job: InboundMessageJob) {
     return;
   }
 
+  // A Vizinha assumiu a conversa (respondeu pelo celular ou o bot chamou um humano): o bot fica quieto.
+  const pause = await getActivePause(job.instanceId, job.remoteJid, job.remoteJidAlt);
+  if (pause) {
+    logger.info(
+      { instanceId: job.instanceId, remoteJid: job.remoteJid, pausedUntil: pause.pausedUntil, pausedBy: pause.pausedBy },
+      "Conversation paused for human attendance; bot will not answer"
+    );
+    return;
+  }
+
   const lead = await getOrCreateLead({
     instanceId: job.instanceId,
     remoteJid: job.remoteJid,
     pushName: job.pushName,
   });
-  const draft = await getOrCreateDraft(job.instanceId, job.remoteJid, job.phoneNumber);
-  if (draft) await patchDraft(draft.id, { lastCustomerMessageAt: new Date() });
+  const draftBefore = await getOrCreateDraft(job.instanceId, job.remoteJid, job.phoneNumber);
+  const draft = draftBefore
+    ? (await patchDraft(draftBefore.id, { lastCustomerMessageAt: job.receivedAt })) ?? draftBefore
+    : null;
+
+  // Agente com ferramentas: o modelo conversa, o código valida cada alteração do pedido.
+  const useAgent = config.agentMode === "tools" && Boolean(config.geminiApiKey) && Boolean(draftBefore) && Boolean(draft);
+  logger.info(
+    { instanceId: job.instanceId, path: useAgent ? "agent" : "legacy", agentMode: config.agentMode, hasDraft: Boolean(draft) },
+    "Inbound message routed"
+  );
+  if (useAgent && draftBefore && draft) {
+    if (job.mediaKind && !hasMeaningfulText) {
+      await sendAndTrack(job, lead, buildMediaRetryMessage(job.mediaKind));
+      return;
+    }
+
+    const { draft: fresh, expired } = await expireDraftIfStale(draftBefore, config.draftTtlHours);
+    const turnDraft = expired
+      ? (await patchDraft(fresh.id, { lastCustomerMessageAt: job.receivedAt })) ?? fresh
+      : draft;
+    await handleAgentTurn(job, lead, turnDraft, { draftExpired: expired });
+    return;
+  }
 
   if (!lead) {
     if (job.mediaKind && !hasMeaningfulText) {

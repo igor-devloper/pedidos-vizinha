@@ -1,3 +1,20 @@
+// Este arquivo é usado também pelo site (navegador), que não resolve imports com ".js": por isso não importa
+// nada. A regra de sabor esgotado abaixo repete, em miniatura, a de flavor-availability.ts.
+const soldOutKey = (value: string) =>
+  value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("pt-BR").replace(/\s+/g, " ").trim();
+
+function soldOutSelected(selected: CanonicalSelectedItem[], unavailable: readonly string[]) {
+  if (unavailable.length === 0) return [];
+  const keys = new Set(unavailable.map(soldOutKey));
+  return selected.filter((item) => item.quantidade > 0 && keys.has(soldOutKey(item.tipo))).map((item) => item.tipo);
+}
+
+function soldOutMessage(names: readonly string[]) {
+  return names.length === 1
+    ? `${names[0]} acabou hoje. Escolha outro sabor.`
+    : `${names.slice(0, -1).join(", ")} e ${names[names.length - 1]} acabaram hoje. Escolha outros sabores.`;
+}
+
 export type CartQuantityAudience = "VIZINHA" | "CONFEITEIRA";
 
 export type CanonicalSelectedItem = {
@@ -83,6 +100,7 @@ export function validateCartItemQuantities({
   requestedUnits,
   selectedItems,
   requireCompleteSelection = true,
+  unavailableFlavors = [],
 }: {
   product: CartQuantityProduct;
   audience: CartQuantityAudience;
@@ -90,6 +108,8 @@ export function validateCartItemQuantities({
   requestedUnits?: unknown;
   selectedItems: unknown;
   requireCompleteSelection?: boolean;
+  /** Sabores que acabaram hoje (grade do painel). Escolher um deles é recusado. */
+  unavailableFlavors?: string[];
 }) {
   const canonicalQuantity = requirePositiveInteger(quantity, "A quantidade do produto");
   const configuredMinimum = audience === "CONFEITEIRA"
@@ -117,6 +137,16 @@ export function validateCartItemQuantities({
   const maxTypes = usesMinimumQuantity
     ? getAllowedSalgadoTypes(effectiveRequestedUnits, configuredMaxTypes, minimumQuantity)
     : configuredMaxTypes * canonicalQuantity;
+
+  const soldOut = soldOutSelected(normalizedSelectedItems, unavailableFlavors);
+  if (soldOut.length > 0) {
+    throw new CartQuantityValidationError(
+      String(product.categoria) === "COMBO"
+        ? `${product.nome || "Esse combo"} está indisponível hoje: ${soldOut.join(", ")} acabou.`
+        : soldOutMessage(soldOut),
+      { selectedUnits, requestedUnits: effectiveRequestedUnits, minimumQuantity, mode },
+    );
+  }
 
   if (product.precisaSelecaoDeTipos && requireCompleteSelection) {
     if (selectedUnits !== effectiveRequestedUnits) {

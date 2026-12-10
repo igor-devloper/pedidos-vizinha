@@ -9,14 +9,15 @@ import {
   serializeCart,
   setCartSessionCookie,
 } from "@/lib/cart";
-import { getFullStoreStatus, isSameBusinessDate } from "@/lib/business-hours";
+import { getFullStoreStatus, getUnavailableFlavors, isSameBusinessDate } from "@/lib/business-hours";
+import { comboMissingFlavors, flavorSoldOutMessage, selectedUnavailableFlavors } from "@/lib/flavor-availability";
 import { prisma } from "@/lib/db";
 import { recordOrderEvent } from "@/lib/order-audit";
 import {
   calculatePaymentAmounts,
   validateDeliveryDate,
 } from "@/lib/pedidos";
-import { getDeliveryFee, type FulfillmentType } from "@/lib/delivery";
+import { getDeliveryFee, OUT_OF_AREA_MESSAGE, type FulfillmentType } from "@/lib/delivery";
 import { CartQuantityValidationError, validateCartItemQuantities } from "@/lib/cart-quantity";
 
 function parseLocalScheduledAt(value?: string) {
@@ -122,10 +123,24 @@ export async function POST(req: Request) {
         }),
       };
     }
-    const snapshot = serializeCart(cart, audience);
+    const unavailableFlavors = await getUnavailableFlavors();
+    const snapshot = serializeCart(cart, audience, unavailableFlavors);
 
     if (snapshot.items.length === 0) {
       return NextResponse.json({ error: "Carrinho vazio." }, { status: 400 });
+    }
+
+    // Sabor que acabou depois de entrar no carrinho: o cliente precisa trocar antes de pagar.
+    for (const item of snapshot.items) {
+      const soldOut = String(item.category) === "COMBO"
+        ? comboMissingFlavors({ categoria: item.category, comboItens: item.comboItens }, unavailableFlavors)
+        : selectedUnavailableFlavors(item.selectedItems, unavailableFlavors);
+      if (soldOut.length > 0) {
+        return NextResponse.json(
+          { error: `${item.name}: ${String(item.category) === "COMBO" ? `acabou ${soldOut.join(", ")} hoje, então esse combo está indisponível.` : flavorSoldOutMessage(soldOut)}` },
+          { status: 409 },
+        );
+      }
     }
 
     const customerName = body.customerName?.trim() || "";
@@ -145,8 +160,11 @@ export async function POST(req: Request) {
     }
 
     const delivery = fulfillmentType === "DELIVERY"
-      ? getDeliveryFee(deliveryNeighborhood)
-      : { fee: 0, label: "Retirada", agreed: true };
+      ? getDeliveryFee(deliveryNeighborhood, deliveryCity)
+      : { fee: 0, label: "Retirada", agreed: true, covered: true, needsCity: false };
+    if (fulfillmentType === "DELIVERY" && !delivery.covered) {
+      return NextResponse.json({ error: OUT_OF_AREA_MESSAGE }, { status: 400 });
+    }
     const orderTotal = Number((snapshot.totalAmount + delivery.fee).toFixed(2));
 
     if (customerName.length < 2) {

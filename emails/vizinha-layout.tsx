@@ -61,7 +61,7 @@ export function VizinhaLayout({
           {/* LOGO */}
           <Section style={{ textAlign: "center", marginBottom: 24 }}>
             <Img
-              src="https://www.vizinhasalgateria.site/vizinha-logo.png"
+              src="https://www.vizinhasalgateria.com.br/vizinha-logo.png"
               width="80"
               height="80"
               alt="Vizinha Salgateria"

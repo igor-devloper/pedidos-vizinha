@@ -85,7 +85,11 @@ export async function POST(
       return NextResponse.json({ error: "Não há saldo pendente para este pedido." }, { status: 409 });
     }
 
+    // Só reabre PIX expirado de pedido que ainda não foi pago: um pedido pago/pronto/entregue
+    // nunca gera nova cobrança (a nova tentativa, ao expirar, cancelava o pedido pago).
     const expiredPixCanRetry =
+      !balance &&
+      (order.status === OrderStatus.PENDING || order.status === OrderStatus.CANCELLED) &&
       order.paymentMethod === MetodoPagamento.PIX &&
       order.pixExpirationDate !== null &&
       order.pixExpirationDate.getTime() <= Date.now();
