@@ -25,6 +25,7 @@ import { applyStock, type AgentProduct } from "./cart.js";
 import { stockShortage, stockShortageMessage } from "./stock-notice.js";
 import { calendarLines, calendarNotice, calendarReply, contradictionNotice, dayStatus, findCalendarContradictions, mentionedDates, type DayStatus } from "./calendar.js";
 import { nameFromProfile } from "./customer-name.js";
+import { knownAddressText } from "./address-check.js";
 import { createGeminiModel } from "./gemini-model.js";
 import { buildSystemPrompt } from "./prompt.js";
 import { createSiteApi, type StoreInfo } from "./site-api.js";
@@ -199,6 +200,13 @@ export async function handleAgentTurn(
     // O pipeline registra a mensagem antes do turno; este é só um reforço de segurança.
     history.push({ role: "user", parts: [{ text: job.text }] } satisfies AgentContent);
   }
+
+  // Copiado agora, antes de o sistema juntar avisos à fala do cliente.
+  const addressTexts = knownAddressText(history.map((content) => ({
+    role: content.role === "model" ? "model" as const : "user" as const,
+    text: content.parts.map((part) => (typeof part.text === "string" ? part.text : "")).join("\n"),
+  })));
+  deps.knownAddressTexts = () => [...addressTexts, job.text];
 
   // Comprovante enviado sem pedido criado pelo bot (pagamento combinado direto): quem confere é a Vizinha.
   if (!draft.orderId && job.text.includes("(parece comprovante de pagamento)")) {

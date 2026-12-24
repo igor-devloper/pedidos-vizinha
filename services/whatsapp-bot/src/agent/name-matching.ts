@@ -61,7 +61,7 @@ export function tokenize(value: string) {
     .filter((word, index, all) => all.indexOf(word) === index);
 }
 
-function editDistance(a: string, b: string) {
+export function editDistance(a: string, b: string) {
   if (a === b) return 0;
   const previous = Array.from({ length: b.length + 1 }, (_, index) => index);
   for (let i = 1; i <= a.length; i += 1) {
