@@ -80,7 +80,10 @@ const HESITATION = /\b(mas|porem|so que|trocar|troca|mudar|muda|mude|alterar|alt
 const CHANGE_REQUEST = /\b(amanha|hoje|horario|hrs?|horas?|dia|manha|tarde|noite|cedo|meio dia|segunda|terca|quarta|quinta|sexta|sabado|domingo|acrescent\w*|adicion\w*|coloc\w*|bota\w*|inclu\w*|aument\w*|diminu\w*|tir(a|ar|e|em)|entreg\w*|retir\w*|endereco|rua|bairro|cartao|credito|debito|outr[oa]s?|vez de|lugar de|queria|gostaria|prefiro|tambem|faltou|cancel\w*|desist\w*)\b/;
 
 /** O cliente confirmou claramente? Trava extra contra o modelo finalizar sozinho. */
-export function isClearConfirmation(message: string) {
+export function isClearConfirmation(input: string, paymentMethod?: string | null) {
+  // Repetir a forma de pagamento que já está no resumo ("cartão, sim") não é mudança.
+  const known = paymentMethod === "PIX" ? "pix" : paymentMethod === "CARTAO_CREDITO" ? "cartao( de credito)?|credito" : paymentMethod === "CARTAO_DEBITO" ? "cartao( de debito)?|debito" : null;
+  const message = known ? norm(input).replace(new RegExp(`\\b((no|na|em|com) )?(${known})\\b`, "g"), " ") : input;
   const cleaned = norm(message).replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim();
   if (!AFFIRMATIVE.test(cleaned) || HESITATION.test(cleaned)) return false;
   if (message.includes("?")) return false;
@@ -635,7 +638,7 @@ async function finalizeOrder(deps: ToolDeps): Promise<ToolResult> {
   if (!answeredAfterSummary) {
     return { ok: false, erro: "O cliente ainda não respondeu ao resumo. Pergunte se confirma e aguarde." };
   }
-  if (!isClearConfirmation(deps.lastCustomerText())) {
+  if (!isClearConfirmation(deps.lastCustomerText(), draft.paymentMethod)) {
     return { ok: false, erro: "O cliente não confirmou com clareza. Se ele pediu alguma mudança ou perguntou algo (mesmo dizendo 'sim' junto), resolva isso primeiro e chame ver_resumo de novo. Se não pediu nada, pergunte de forma simples: 'Posso confirmar o pedido?'" };
   }
   const missing = missingFields(draft, deps.products);
