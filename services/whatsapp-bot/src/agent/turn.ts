@@ -29,7 +29,7 @@ import { createGeminiModel } from "./gemini-model.js";
 import { buildSystemPrompt } from "./prompt.js";
 import { createSiteApi, type StoreInfo } from "./site-api.js";
 import { deliveryFeesFrom, LOCAL_DELIVERY_FEES } from "./delivery-area.js";
-import { buildFacts, deniesDelivery, findInventedClaims, findUnknownStreets, mentionedDeliveryArea, sanitizeReply } from "./facts.js";
+import { buildFacts, claimsPaymentChange, writesPixKey, deniesDelivery, findInventedClaims, findUnknownStreets, mentionedDeliveryArea, sanitizeReply } from "./facts.js";
 import { extractPayment } from "./payment-parse.js";
 import { isRepeatingItself } from "./repetition.js";
 import { describeDraft, missingFields, parseLines, type DraftState } from "./state.js";
@@ -244,7 +244,8 @@ export async function handleAgentTurn(
     .map((part) => (typeof part.text === "string" ? part.text : ""))
     .join(" ") ?? "";
   const botAskedPayment = /pagar|pagamento|\bpix\b|cr[eé]dito|d[eé]bito/i.test(lastBotText);
-  const choice = onlyPaymentMissing || botAskedPayment ? extractPayment(job.text) : {};
+  // Com o pedido já criado, "pix" pode ser troca ou "já paguei no pix": quem entende é o modelo.
+  const choice = !draft.orderId && (onlyPaymentMissing || botAskedPayment) ? extractPayment(job.text) : {};
   if (choice.percentual || choice.forma) {
     const args = { ...choice };
     const result = await executeTool("definir_pagamento", args, deps);
@@ -339,6 +340,12 @@ export async function handleAgentTurn(
         return result;
       },
       verifyReply: (reply, toolCalls) => {
+        // O pagamento já saiu pelo código e esta fala não será enviada: nada a conferir.
+        if (toolCalls.some((call) => call.result.pagamentoEnviado === true)) return null;
+        if (writesPixKey(reply)) {
+          logger.warn({ instanceId: job.instanceId }, "Agent wrote a Pix key by itself; asking for a rewrite");
+          return "[Aviso do sistema] Você escreveu uma chave ou código Pix. Você NÃO tem chave Pix: isso é inventado e o cliente pagaria à pessoa errada. Reescreva sem chave nem código. Se o pedido já foi criado, chame definir_pagamento com pix, que envia o código certo; se não, diga que o código sai depois que ele confirmar o resumo.";
+        }
         rejection.kind = "other";
         const draftTexts = [draft.deliveryStreet ?? "", draft.deliveryNeighborhood ?? "", draft.deliveryReference ?? ""];
         const streets = findUnknownStreets(reply, [...knownAddressTexts, ...draftTexts]);
@@ -372,6 +379,11 @@ export async function handleAgentTurn(
         if (claimsOrderDone && !orderCreated) {
           logger.warn({ instanceId: job.instanceId }, "Agent claimed the order was finalized without creating it; asking for a rewrite");
           return "[Aviso do sistema] Você disse que o pedido foi finalizado, mas nenhum pedido foi criado e nenhum pagamento foi enviado. Não afirme isso. Se o cliente confirmou o resumo, chame finalizar_pedido; senão, diga o que ainda falta.";
+        }
+        const paymentSent = toolCalls.some((call) => call.name === "definir_pagamento" && call.result.ok === true);
+        if (draft.orderId && !paymentSent && claimsPaymentChange(reply)) {
+          logger.warn({ instanceId: job.instanceId }, "Agent claimed a payment change that did not happen; asking for a rewrite");
+          return "[Aviso do sistema] Você disse que trocou o pagamento, mas nada foi trocado. Chame definir_pagamento com a forma que o cliente quer; se ela não funcionar, não diga que trocou e chame chamar_humano.";
         }
         const known = new Set(allowedMoney);
         addMoneyFromToolResult(known, describeDraft(draft, products));
@@ -435,7 +447,9 @@ export async function handleAgentTurn(
       return;
     }
 
-    const reply = sanitizeReply(result.reply);
+    // Pedido já criado e o novo pagamento saiu pelo código: a fala do modelo só repetiria, e já inventou um código Pix.
+    const paymentResent = result.toolCalls.some((call) => call.result.pagamentoEnviado === true);
+    const reply = paymentResent ? "" : sanitizeReply(result.reply);
     if (reply) {
       await send(reply);
     }

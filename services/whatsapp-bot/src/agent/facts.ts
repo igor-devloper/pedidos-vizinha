@@ -102,6 +102,20 @@ const DENIES_DELIVERY = /n[aã]o (fazemos (a )?entregas?|entregamos|atendemos (e
 
 export const deniesDelivery = (reply: string) => DENIES_DELIVERY.test(reply);
 
+/**
+ * O modelo escreveu uma chave ou um código Pix? Ele nunca tem uma verdadeira (o código sai pelo sistema), e nos
+ * testes chegou a inventar um CPF: o cliente pagaria a um desconhecido.
+ */
+export function writesPixKey(reply: string) {
+  return /br\.gov\.bcb|\b0002\d{4,}|\b\d{3}\.\d{3}\.\d{3}-\d{2}\b|\b\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}\b/i.test(reply)
+    || /\b(chave|c[oó]digo)\b[^:\n]{0,40}:[\s*`_]*(?=\S*[\d@])[\w.@+()/-]{6,}/i.test(reply);
+}
+
+/** Caso real: "Pronto, alterei para o Pix!" sem nada ter sido trocado, com o link antigo do cartão. */
+export function claimsPaymentChange(reply: string) {
+  return /\b(alterei|troquei|mudei|atualizei|alterad[oa]|trocad[oa]|gerei)\b[^.!?\n]*\b(pix|cart[aã]o|pagamento|link)\b/i.test(reply);
+}
+
 /** Tira da resposta as marcações internas que o modelo às vezes copia do histórico. */
 export function sanitizeReply(reply: string) {
   return reply

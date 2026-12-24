@@ -224,7 +224,7 @@ export const TOOL_DECLARATIONS = [
   {
     name: "definir_pagamento",
     description:
-      "Define quanto pagar agora (50 ou 100 por cento) e a forma (pix, cartao_credito ou cartao_debito). 50% só é permitido se todos os produtos aceitarem. Pode informar um dos dois por vez.",
+      "Define quanto pagar agora (50 ou 100 por cento) e a forma (pix, cartao_credito ou cartao_debito). 50% só é permitido se todos os produtos aceitarem. Pode informar um dos dois por vez. Com o pedido JÁ CRIADO e ainda não pago, use quando o cliente quiser pagar de outra forma ou pedir o Pix de novo: a ferramenta troca e envia o novo pagamento. Não use se ele disser que já pagou.",
     parameters: {
       type: "OBJECT",
       properties: {
@@ -559,7 +559,61 @@ async function checkDateTime(args: Record<string, unknown>, deps: ToolDeps): Pro
   };
 }
 
+const ASK_OWNER = "Se o cliente está fazendo um pedido NOVO, comece por adicionar_item. Se quer mudar este pedido, não diga que trocou: explique em uma frase e chame chamar_humano.";
+
+const PAYMENT_NAMES: Record<string, string> = { PIX: "Pix", CARTAO_CREDITO: "cartão de crédito", CARTAO_DEBITO: "cartão de débito" };
+const SAYS_PAID = /\b(ja (paguei|pago|fiz|mandei|enviei|transferi)|paguei|transferi|comprovante|ta pago|esta pago)\b/;
+
+/** Pedido já criado: a troca é feita no site e o novo pagamento sai na hora, pelo código. */
+async function changeOrderPayment(args: Record<string, unknown>, deps: ToolDeps): Promise<ToolResult> {
+  const draft = deps.getDraft();
+  if (SAYS_PAID.test(norm(deps.lastCustomerText()).replace(/\bnao (paguei|transferi)\b/g, " "))) {
+    return { ok: false, erro: "O cliente diz que já pagou: não mande outra cobrança.", instrucao: "Agradeça, diga que a confirmação chega por aqui assim que o pagamento cair e chame chamar_humano para a Vizinha conferir." };
+  }
+  const percent = toInt(args.percentual);
+  if (percent !== undefined && percent !== draft.paymentPercentage) {
+    return { ok: false, erro: "O pedido já foi criado e o percentual não muda por aqui.", instrucao: ASK_OWNER };
+  }
+  const method = parsePaymentMethod(args.forma);
+  if (method === "AMBIGUOUS") return { ok: false, erro: "Pergunte se o cartão é de crédito ou de débito." };
+  if (!method) return { ok: false, erro: "O pedido já foi criado. Para trocar o pagamento, informe a forma: Pix, cartão de crédito ou de débito." };
+
+  const { ok, status, data } = await deps.api.changePayment(draft.id, method);
+  const order = data?.order;
+  // A forma devolvida é conferida: sem isso, o cliente receberia de novo o link antigo.
+  if (!ok || !order || order.paymentMethod !== method || !(method === "PIX" ? data.pixCopyPaste : data.checkoutUrl)) {
+    const retryable = status >= 500 || status === 401;
+    // O modelo já prometeu "vou chamar a Vizinha" sem chamar: o aviso sai por aqui.
+    if (!/já está pago/.test(data?.error ?? "")) {
+      await deps.notifyOwner(`⚠️ ${draft.customerName || "Cliente"} (${draft.phone}) quer trocar o pagamento do pedido para ${PAYMENT_NAMES[method]} e eu não consegui. ${data?.error ?? ""}`.trim());
+    }
+    return {
+      ok: false,
+      erro: (!ok && data?.error) || "Não consegui trocar a forma de pagamento agora.",
+      tentarNovamente: retryable,
+      instrucao: ASK_OWNER,
+    };
+  }
+
+  await deps.patchDraft({ paymentMethod: method });
+  const code = order.code || order.id.slice(0, 8).toUpperCase();
+  const intro = data.changed ? `Pronto, troquei o pedido *#${code}* para ${PAYMENT_NAMES[method]} 😊` : `Aqui está o pagamento do pedido *#${code}* 😊`;
+  const amount = money(Number(order.chargedAmount));
+  if (method === "PIX") {
+    await deps.send(`${intro}\nValor a pagar agora: *${amount}*.\nCopie o código Pix da próxima mensagem e cole no app do seu banco (Pix copia e cola). Assim que o pagamento for confirmado, eu aviso por aqui.`);
+    await deps.send(data.pixCopyPaste!);
+  } else {
+    await deps.send(`${intro}\nValor a pagar agora: *${amount}*.\nPague com cartão neste link seguro:\n${data.checkoutUrl}\nAssim que o pagamento for confirmado, eu aviso por aqui.`);
+  }
+  return {
+    ok: true,
+    pagamentoEnviado: true,
+    instrucao: "O novo pagamento já foi enviado ao cliente. Não mande link nem código, não chame ver_resumo nem finalizar_pedido. No máximo uma frase curta.",
+  };
+}
+
 async function setPayment(args: Record<string, unknown>, deps: ToolDeps): Promise<ToolResult> {
+  if (deps.getDraft().orderId) return changeOrderPayment(args, deps);
   const patch: Record<string, unknown> = {};
 
   const percent = toInt(args.percentual);
@@ -601,6 +655,9 @@ async function setPayment(args: Record<string, unknown>, deps: ToolDeps): Promis
 
 async function showSummary(deps: ToolDeps): Promise<ToolResult> {
   const draft = deps.getDraft();
+  if (draft.orderId) {
+    return { ok: false, erro: "Esse pedido já foi criado; não há resumo para confirmar.", instrucao: "Para trocar a forma de pagamento ou mandar o Pix de novo, chame definir_pagamento com a forma. Outras mudanças são com a Vizinha: chame chamar_humano." };
+  }
   const missing = missingFields(draft, deps.products);
   if (missing.length) return { ok: false, erro: "Ainda faltam dados para o resumo.", faltaPreencher: missing };
 
