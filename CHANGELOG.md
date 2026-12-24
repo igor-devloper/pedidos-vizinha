@@ -8,6 +8,7 @@
 - Salgado sem quantidade fica fora do site. O checkout reserva dentro da transação, um cliente por vez (`lib/estoque-service.ts`).
 - Com o estoque ligado, o Pix vale 2 horas e o bot só anota até o que está livre.
 - "Entregue" agora guarda a hora em que o pedido ficou pronto (antes apagava).
+- **Lembretes do WhatsApp**: retomar o bot libera o lembrete (conta a partir da retomada); retirada ou entrega em menos de 2 horas lembra em 10 minutos.
 - **Banco**: aplicar `20261224130000_controle_estoque` antes de publicar. Sem ela, tudo segue no manual.
 
 ## 2026-12-24 - WhatsApp com agenda única, lembretes e segunda metade paga

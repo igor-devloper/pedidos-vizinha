@@ -62,7 +62,7 @@ o Pix vai em mensagem separada e o cartão usa o checkout do pedido.
 
 ## Lembretes de pedido parado
 
-O bot lembra quem parou no meio do pedido ou não pagou: 30 minutos depois e, se preciso, mais uma vez após 4 horas, só das 8h às 20h.
+O bot lembra quem parou no meio do pedido ou não pagou: 30 minutos depois e, se preciso, mais uma vez após 4 horas, só das 8h às 20h. Retirada ou entrega em menos de 2 horas: lembra em 10 minutos. Se a Vizinha escreveu na conversa, só volta a lembrar depois de **Retomar o bot**, contando a partir daí.
 Regras e textos em `src/order-reminders.ts`. Para desligar, defina `ORDER_REMINDERS=off`.
 
 ## Endpoints principais

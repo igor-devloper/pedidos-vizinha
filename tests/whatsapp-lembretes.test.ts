@@ -96,3 +96,18 @@ test("pedido criado e não pago: reenvia o Pix; comprovante enviado ou Pix venci
   assert.equal(decide(base({ order: { ...order, pixExpiresAt: minutesAgo(1) }, messages: chat("sim", 46) })), null);
   assert.match(decide(base({ order: { ...order, pix: null, checkoutUrl: "https://x/checkout" }, messages: chat("sim", 46) }))!.texts[0], /https:\/\/x\/checkout/);
 });
+
+test("retomar o bot libera o lembrete, contando a partir da retomada", () => {
+  const messages: ReminderCandidate["messages"] = [...chat("100% pix", 60), { kind: "out", content: "[Vizinha] É pra 12h mesmo?", createdAt: minutesAgo(50) }];
+  assert.equal(decide(base({ messages, resumedAt: minutesAgo(20) })), null);
+  assert.equal(decide(base({ messages, resumedAt: minutesAgo(35) }))!.step, 1);
+  // Escreveu de novo depois de retomar: a conversa é dela.
+  assert.equal(decide(base({ messages, resumedAt: minutesAgo(55) })), null);
+});
+
+test("retirada em menos de 2 horas lembra em 10 minutos", () => {
+  const para = (hora: string) => draft({ stage: "AWAITING_CONFIRMATION", fulfillmentType: "PICKUP", scheduledAt: at(`2026-10-16T${hora}:00`).toISOString(), paymentMethod: "PIX", paymentPercentage: 100 });
+  assert.equal(decide(base({ draft: para("15:00"), messages: chat("100% pix", 8) })), null);
+  assert.match(decide(base({ draft: para("15:00"), messages: chat("100% pix", 12) }))!.texts[0], /responder \*sim\*/);
+  assert.equal(decide(base({ draft: para("16:30"), messages: chat("100% pix", 12) })), null);
+});

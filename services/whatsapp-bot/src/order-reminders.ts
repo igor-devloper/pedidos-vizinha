@@ -17,6 +17,8 @@ export type ReminderCandidate = {
   order: { id: string; code: string; amount: number; createdAt: Date; pix: string | null; pixExpiresAt: Date | null; checkoutUrl: string | null } | null;
   /** Últimas mensagens da conversa, da mais antiga para a mais nova. */
   messages: Array<{ kind: "in" | "out"; content: string; createdAt: Date }>;
+  /** Última vez que a Vizinha devolveu a conversa ao bot. */
+  resumedAt?: Date | null;
   /** Lembretes já enviados nesta conversa nas últimas 24 horas. */
   sent: Array<{ kind: ReminderKind; anchor: string; step: number; sentAt: Date }>;
 };
@@ -25,6 +27,9 @@ export type Reminder = { kind: ReminderKind; step: 1 | 2; anchor: string; clearS
 
 const MINUTE = 60_000;
 export const FIRST_AFTER_MINUTES = 30;
+/** Retirada ou entrega em menos de 2 horas: esperar 30 minutos seria tarde demais. */
+export const SOON_AFTER_MINUTES = 10;
+const SOON_WINDOW_MINUTES = 2 * 60;
 const SECOND_AFTER_MINUTES = 4 * 60;
 /** Quem disse "vou ver e te aviso" ganha mais tempo antes do lembrete. */
 const SOFT_WAIT_MINUTES = 3 * 60;
@@ -66,7 +71,9 @@ export function decideReminder(candidate: ReminderCandidate, products: AgentProd
   const last = messages.at(-1);
   if (!last || last.kind !== "out") return null;
   const dayAgo = now.getTime() - 24 * 60 * MINUTE;
-  if (messages.some((message) => message.content.startsWith("[Vizinha]") && message.createdAt.getTime() > dayAgo)) return null;
+  // Retomar o bot devolve a conversa: só conta o que ela escreveu depois disso.
+  const resumedAt = candidate.resumedAt?.getTime() ?? 0;
+  if (messages.some((message) => message.content.startsWith("[Vizinha]") && message.createdAt.getTime() > Math.max(dayAgo, resumedAt))) return null;
 
   const lastInAt = messages.filter((message) => message.kind === "in").at(-1)?.createdAt ?? null;
   if (!lastInAt) return null;
@@ -76,7 +83,7 @@ export function decideReminder(candidate: ReminderCandidate, products: AgentProd
     .map((message) => plain(message.content));
   if (said.some((text) => GAVE_UP.test(text))) return null;
 
-  const since = Math.max(lastInAt.getTime(), order?.createdAt.getTime() ?? 0);
+  const since = Math.max(lastInAt.getTime(), order?.createdAt.getTime() ?? 0, resumedAt);
   const idleMinutes = (now.getTime() - since) / MINUTE;
   if (idleMinutes > MAX_IDLE_HOURS * 60) return null;
 
@@ -87,7 +94,9 @@ export function decideReminder(candidate: ReminderCandidate, products: AgentProd
   if (previous.some((item) => item.step === 2)) return null;
   const step = first ? 2 : 1;
   const soft = !order && said.some((text) => WILL_RETURN.test(text));
-  if (step === 1 && idleMinutes < (soft ? SOFT_WAIT_MINUTES : FIRST_AFTER_MINUTES)) return null;
+  const scheduled = draft.scheduledAt ? new Date(draft.scheduledAt).getTime() : 0;
+  const soon = scheduled > now.getTime() && scheduled - since < SOON_WINDOW_MINUTES * MINUTE;
+  if (idleMinutes < (soft ? SOFT_WAIT_MINUTES : soon ? SOON_AFTER_MINUTES : FIRST_AFTER_MINUTES)) return null;
   if (first && (now.getTime() - first.sentAt.getTime()) / MINUTE < SECOND_AFTER_MINUTES) return null;
   // Quem disse que volta a falar recebe um lembrete só.
   if (soft && step === 2) return null;

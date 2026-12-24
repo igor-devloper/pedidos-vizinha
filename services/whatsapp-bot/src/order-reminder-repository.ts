@@ -1,4 +1,4 @@
-import { conversationKey } from "./conversation-sql.js";
+import { conversationKey, RESUMED_EVENT } from "./conversation-sql.js";
 import { db } from "./db.js";
 import type { DraftState } from "./agent/state.js";
 import type { Reminder, ReminderCandidate, ReminderKind } from "./order-reminders.js";
@@ -49,17 +49,24 @@ export async function listIdleConversations(minIdleMinutes: number, checkoutUrl:
   const found: DueConversation[] = [];
   for (const row of rows) {
     const { instanceId, remoteJid } = row.draft;
-    const [messages, sent] = await Promise.all([
+    const keys = [...new Set([conversationKey(remoteJid), ...(row.draft.phone ? [conversationKey(row.draft.phone)] : [])])];
+    const [messages, sent, resumed] = await Promise.all([
       db.query<{ kind: "in" | "out"; content: string; created_at: Date }>(
         `SELECT "kind", "content", "created_at" FROM "wa_message_log"
          WHERE "instance_id" = $1::text AND "remote_jid" = ANY($2::text[]) AND "kind" IN ('in', 'out')
          ORDER BY "id" DESC LIMIT 40`,
-        [instanceId, [...new Set([conversationKey(remoteJid), ...(row.draft.phone ? [conversationKey(row.draft.phone)] : [])])]],
+        [instanceId, keys],
       ),
       db.query<{ kind: ReminderKind; anchor: string; step: number; sent_at: Date }>(
         `SELECT "kind", "anchor", "step", "sent_at" FROM "wa_order_reminder"
          WHERE "draft_id" = $1::text AND "sent_at" > now() - interval '24 hours'`,
         [row.draft.id],
+      ),
+      db.query<{ created_at: Date }>(
+        `SELECT "created_at" FROM "wa_message_log"
+         WHERE "instance_id" = $1::text AND "remote_jid" = ANY($2::text[]) AND "kind" = 'event' AND "content" = $3::text
+         ORDER BY "id" DESC LIMIT 1`,
+        [instanceId, keys, RESUMED_EVENT],
       ),
     ]);
     found.push({
@@ -78,6 +85,7 @@ export async function listIdleConversations(minIdleMinutes: number, checkoutUrl:
           }
         : null,
       messages: messages.rows.reverse().map((message) => ({ kind: message.kind, content: message.content, createdAt: message.created_at })),
+      resumedAt: resumed.rows[0]?.created_at ?? null,
       sent: sent.rows.map((item) => ({ kind: item.kind, anchor: item.anchor, step: item.step, sentAt: item.sent_at })),
     });
   }

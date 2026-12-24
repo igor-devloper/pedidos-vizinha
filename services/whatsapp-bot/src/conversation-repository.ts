@@ -1,4 +1,4 @@
-import { conversationKey, conversationKeys, PAUSE_SQL, RESUME_SQL } from "./conversation-sql.js";
+import { conversationKey, conversationKeys, PAUSE_SQL, RESUME_SQL, RESUMED_EVENT } from "./conversation-sql.js";
 import { db } from "./db.js";
 import { logger } from "./logger.js";
 import { ensureWaSchema } from "./wa-schema.js";
@@ -125,7 +125,7 @@ export async function resumeConversation(instanceId: string, remoteJid: string) 
   if (!db) return;
   await ensureWaSchema();
   await db.query(RESUME_SQL, [instanceId, conversationKey(remoteJid)]);
-  await logMessage(instanceId, remoteJid, "event", "Bot retomado");
+  await logMessage(instanceId, remoteJid, "event", RESUMED_EVENT);
 }
 
 /** A mensagem já está no histórico como enviada pelo bot? (vale mesmo depois de reiniciar) */
