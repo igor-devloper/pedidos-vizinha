@@ -6,10 +6,11 @@ import { dayStatus, describeOpenDays, hasCalendar, nextOpenDays } from "./agent/
 import { describeCart, type AgentProduct } from "./agent/cart.js";
 import { localParts } from "./agent/dates.js";
 import { stripAccents } from "./agent/name-matching.js";
+import { stockShortage, stockShortageMessage } from "./agent/stock-notice.js";
 import type { StoreInfo } from "./agent/site-api.js";
 import { formatScheduledAt, missingFields, parseLines, type DraftState } from "./agent/state.js";
 
-export type ReminderKind = "pedido" | "pagamento";
+export type ReminderKind = "pedido" | "pagamento" | "estoque";
 
 export type ReminderCandidate = {
   draft: DraftState;
@@ -28,7 +29,7 @@ export type Reminder = { kind: ReminderKind; step: 1 | 2; anchor: string; clearS
 const MINUTE = 60_000;
 export const FIRST_AFTER_MINUTES = 30;
 /** Retirada ou entrega em menos de 2 horas: esperar 30 minutos seria tarde demais. */
-export const SOON_AFTER_MINUTES = 10;
+const SOON_AFTER_MINUTES = 10;
 const SOON_WINDOW_MINUTES = 2 * 60;
 const SECOND_AFTER_MINUTES = 4 * 60;
 /** Quem disse "vou ver e te aviso" ganha mais tempo antes do lembrete. */
@@ -59,6 +60,31 @@ function askFor(missing: string[]) {
   if (has(/forma de pagamento/)) asks.push("se é no *Pix* ou *cartão*");
   if (has(/nome/)) asks.push("seu nome");
   return asks;
+}
+
+const stockAnchor = (lastInAt: Date) => `estoque@${lastInAt.toISOString()}`;
+
+/**
+ * Já viu o resumo, ainda não confirmou, e outro cliente levou o salgado: avisa na hora, uma vez por parada.
+ * `products` precisa ter passado por `applyStock`.
+ */
+export function decideStockNotice(candidate: ReminderCandidate, products: AgentProduct[], now: Date): Reminder | null {
+  const { draft, order, messages } = candidate;
+  const { hour } = localParts(now);
+  if (order || draft.stage !== "AWAITING_CONFIRMATION" || !draft.summarySentAt) return null;
+  if (hour < DAY_START_HOUR || hour >= DAY_END_HOUR) return null;
+  if (draft.scheduledAt && new Date(draft.scheduledAt).getTime() < now.getTime()) return null;
+  // Se a última palavra é do cliente, quem responde é o atendimento, que confere o estoque de novo.
+  if (messages.at(-1)?.kind !== "out") return null;
+  const lastInAt = messages.filter((message) => message.kind === "in").at(-1)?.createdAt;
+  if (!lastInAt) return null;
+  if (messages.some((message) => message.kind === "in" && lastInAt.getTime() - message.createdAt.getTime() < 10 * MINUTE && GAVE_UP.test(plain(message.content)))) return null;
+  const anchor = stockAnchor(lastInAt);
+  if (candidate.sent.some((item) => item.anchor === anchor)) return null;
+  const lines = parseLines(draft);
+  const shortage = stockShortage(products, lines);
+  if (!shortage.length) return null;
+  return { kind: "estoque", step: 1, anchor, clearSchedule: false, texts: [stockShortageMessage(shortage, products, lines, draft.customerName)] };
 }
 
 export function decideReminder(candidate: ReminderCandidate, products: AgentProduct[], info: StoreInfo, now: Date): Reminder | null {
@@ -127,6 +153,13 @@ export function decideReminder(candidate: ReminderCandidate, products: AgentProd
 
   const lines = parseLines(draft);
   if (lines.length === 0) return null;
+  // Nunca convida a fechar o que acabou: no lugar do lembrete vai o aviso, se ele ainda não foi.
+  const shortage = stockShortage(products, lines);
+  if (shortage.length) {
+    const stock = stockAnchor(lastInAt);
+    if (candidate.sent.some((item) => item.anchor === stock)) return null;
+    return { kind: "estoque", step: 1, anchor: stock, clearSchedule: false, texts: [stockShortageMessage(shortage, products, lines, draft.customerName)] };
+  }
   const cart = describeCart(products, lines);
   if (cart.itens.length === 0) return null;
   const items = cart.itens.map((item) => `• ${item.unidades} ${item.produto}`).join("\n");

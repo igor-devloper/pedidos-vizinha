@@ -18,7 +18,8 @@ export const PIX_COM_ESTOQUE_MS = 2 * HORA;
 
 /** Até quando um pedido sem pagamento segura o estoque. */
 function seguraAte(order: { createdAt: Date; pixExpirationDate: Date | null; mercadoPagoPaymentId: string | null }) {
-  if (order.pixExpirationDate) return order.pixExpirationDate;
+  // Dez minutos a mais: quem paga no último segundo não pode perder o salgado enquanto a confirmação chega.
+  if (order.pixExpirationDate) return new Date(order.pixExpirationDate.getTime() + HORA / 6);
   // Cartão em análise segura um dia; quem só abriu a tela de pagamento, uma hora.
   return new Date(order.createdAt.getTime() + (order.mercadoPagoPaymentId ? 24 : 1) * HORA);
 }
