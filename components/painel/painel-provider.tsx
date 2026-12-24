@@ -9,6 +9,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type Dispatch,
   type ReactNode,
   type SetStateAction,
@@ -25,6 +26,8 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { AvisoPedidoNovo } from "@/components/painel/aviso-pedido-novo";
+import { assinarAudio, audioLiberado, pararAlarme, prepararAudio, tocarAlarme } from "@/lib/painel/alarme";
 import type { ConfiguracoesPainel } from "@/lib/painel/cadastros";
 import { formatarReais } from "@/lib/painel/formato";
 import {
@@ -110,24 +113,6 @@ const doCarrinho = (pedido: PedidoPainel) => pedido.chave.startsWith("c:");
 export const rotaDoPedido = (pedido: PedidoPainel) =>
   `/api/manhia/${doCarrinho(pedido) ? "orders" : "pedidos"}/${pedido.id}`;
 
-function tocarSom() {
-  try {
-    const context = new AudioContext();
-    for (const inicio of [0, 0.35]) {
-      const oscilador = context.createOscillator();
-      const volume = context.createGain();
-      oscilador.frequency.value = 880;
-      volume.gain.setValueAtTime(0.2, context.currentTime + inicio);
-      volume.gain.exponentialRampToValueAtTime(0.001, context.currentTime + inicio + 0.3);
-      oscilador.connect(volume).connect(context.destination);
-      oscilador.start(context.currentTime + inicio);
-      oscilador.stop(context.currentTime + inicio + 0.3);
-    }
-  } catch {
-    // Sem áudio disponível: o aviso na tela continua.
-  }
-}
-
 export function PainelProvider({ iniciais, children }: { iniciais: DadosPainel; children: ReactNode }) {
   const [pedidos, setPedidos] = useState(iniciais.pedidos);
   const [produtos, setProdutos] = useState(iniciais.produtos);
@@ -139,6 +124,9 @@ export function PainelProvider({ iniciais, children }: { iniciais: DadosPainel; 
   const [chaveAberta, setChaveAberta] = useState<string | null>(null);
   const [semConexao, setSemConexao] = useState(false);
   const [som, setSom] = useState(false);
+  /** Pedidos que chegaram e ninguém viu ainda, do mais novo para o mais antigo. */
+  const [chegaram, setChegaram] = useState<string[]>([]);
+  const liberado = useSyncExternalStore(assinarAudio, audioLiberado, () => true);
   const [confirmacao, setConfirmacao] = useState<(Confirmacao & { resolver: (sim: boolean) => void }) | null>(null);
 
   const cursor = useRef(iniciais.cursor);
@@ -160,7 +148,24 @@ export function PainelProvider({ iniciais, children }: { iniciais: DadosPainel; 
   const ligarSom = useCallback((ligado: boolean) => {
     setSom(ligado);
     localStorage.setItem(CHAVE_SOM, ligado ? "1" : "0");
-    if (ligado) tocarSom();
+    if (ligado) tocarAlarme({ umaVez: true });
+    else setChegaram([]);
+  }, []);
+
+  useEffect(() => (som ? prepararAudio() : undefined), [som]);
+
+  // Visto, entregue ou cancelado em outro aparelho também conta como visto.
+  const naoVistos = chegaram.flatMap((chave) => pedidos.filter((pedido) => pedido.chave === chave && pedido.status === "PAGO"));
+  const alarme = som && naoVistos.length > 0 ? chegaram[0] : null;
+  useEffect(() => {
+    if (!alarme) return;
+    tocarAlarme();
+    return pararAlarme;
+  }, [alarme]);
+
+  const abrirPedido = useCallback((chave: string | null) => {
+    setChaveAberta(chave);
+    if (chave) setChegaram([]);
   }, []);
 
   const confirmar = useCallback(
@@ -179,11 +184,14 @@ export function PainelProvider({ iniciais, children }: { iniciais: DadosPainel; 
       return pedido.status === "PAGO" && (antes === undefined || antes === "PENDENTE");
     });
     if (novos.length === 0) return;
-    if (som) tocarSom();
+    if (som) {
+      setChegaram((atuais) => [...new Set([...novos.map((pedido) => pedido.chave), ...atuais])]);
+      return;
+    }
     const [primeiro] = novos;
     toast.success(novos.length === 1 ? `Pedido novo de ${primeiro.cliente}` : `${novos.length} pedidos novos`, {
       description: novos.length === 1 ? formatarReais(primeiro.pagamento.total) : undefined,
-      action: { label: "Ver", onClick: () => setChaveAberta(primeiro.chave) },
+      action: { label: "Ver", onClick: () => abrirPedido(primeiro.chave) },
     });
   });
 
@@ -216,11 +224,14 @@ export function PainelProvider({ iniciais, children }: { iniciais: DadosPainel; 
     }
   });
 
+  // Com o som ligado consulta também em segundo plano, senão o alarme não toca para quem está em outra aba.
+  // Desligado, só com a aba visível: painel esquecido não fica consultando o dia todo.
+  const consultarSePreciso = useEffectEvent(() => {
+    if (som || document.visibilityState === "visible") void consultar();
+  });
+
   useEffect(() => {
-    // Só com a aba visível: painel esquecido em segundo plano não fica consultando o dia todo.
-    const consultarSeVisivel = () => {
-      if (document.visibilityState === "visible") void consultar();
-    };
+    const consultarSeVisivel = () => consultarSePreciso();
     const intervalo = window.setInterval(consultarSeVisivel, INTERVALO_ATUALIZACAO_MS);
     document.addEventListener("visibilitychange", consultarSeVisivel);
     return () => {
@@ -450,7 +461,7 @@ export function PainelProvider({ iniciais, children }: { iniciais: DadosPainel; 
     imprimirPedido,
     trocarPedido,
     pedidoAberto,
-    abrirPedido: setChaveAberta,
+    abrirPedido,
     confirmar,
     semConexao,
     som,
@@ -465,6 +476,17 @@ export function PainelProvider({ iniciais, children }: { iniciais: DadosPainel; 
   return (
     <PainelContext value={valor}>
       {children}
+      {som && naoVistos.length > 0 ? (
+        <AvisoPedidoNovo pedidos={naoVistos} onVer={abrirPedido} onParar={() => setChegaram([])} />
+      ) : null}
+      {som && !liberado ? (
+        <button
+          type="button"
+          className="fixed inset-x-0 bottom-4 z-50 mx-auto w-fit rounded-full bg-foreground px-5 py-3 text-sm font-medium text-background shadow-lg"
+        >
+          Toque aqui para liberar o som dos pedidos
+        </button>
+      ) : null}
       <AlertDialog open={Boolean(confirmacao)} onOpenChange={(aberto) => !aberto && responder(false)}>
         <AlertDialogContent>
           <AlertDialogHeader>

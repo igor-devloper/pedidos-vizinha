@@ -186,7 +186,7 @@ export function Configuracoes() {
           </Secao>
 
           <Secao id="aparelho" titulo="Este aparelho">
-            <Ajuste nome="Som de pedido novo" ajuda="Vale só neste celular ou computador, com o painel aberto.">
+            <Ajuste nome="Som de pedido novo" ajuda="Toca alto até alguém ver o pedido. Vale só neste celular ou computador, com o painel aberto.">
               <Switch aria-label="Som de pedido novo" checked={som} onCheckedChange={ligarSom} />
             </Ajuste>
           </Secao>
