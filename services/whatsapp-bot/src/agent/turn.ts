@@ -22,6 +22,8 @@ import {
   needsMenuAfterReply,
 } from "./guard.js";
 import type { AgentProduct } from "./cart.js";
+import { calendarLines, calendarNotice, calendarReply, contradictionNotice, dayStatus, findCalendarContradictions, mentionedDates, type DayStatus } from "./calendar.js";
+import { nameFromProfile } from "./customer-name.js";
 import { createGeminiModel } from "./gemini-model.js";
 import { buildSystemPrompt } from "./prompt.js";
 import { createSiteApi, type StoreInfo } from "./site-api.js";
@@ -56,11 +58,8 @@ async function buildStoreLine(): Promise<{ line: string; info: StoreInfo | null 
       ? "A loja está FECHADA no painel hoje (não recebe encomendas para hoje, mas aceita para outros dias)"
       : info.openNow
         ? `A loja está ABERTA agora (hoje ${info.todayHours})`
-        : `A loja está FECHADA agora (hoje: ${info.todayHours}); aceita encomendas para dias de funcionamento`;
-    return {
-      line: `${status}. Próximos dias disponíveis: ${info.nextOpenDays.join("; ") || "consulte ver_horarios"}`,
-      info,
-    };
+        : `A loja está FECHADA agora (hoje: ${info.todayHours}); aceita encomendas para os dias abertos da agenda`;
+    return { line: status, info };
   } catch (error) {
     logger.warn({ error }, "Could not load store info for the agent prompt");
     return { line: "Status da loja indisponível agora: use ver_horarios antes de afirmar horários.", info: null };
@@ -152,6 +151,12 @@ export async function handleAgentTurn(
   // Mensagens que seguem a resposta do modelo (o cardápio vem logo depois da saudação).
   const afterReply: string[] = [];
 
+  // O nome vem do perfil do WhatsApp; o resumo mostra e o cliente corrige se quiser.
+  const profileName = lead?.nome?.trim() || nameFromProfile(job.pushName || lead?.pushName);
+  if (!draft.customerName?.trim() && profileName) {
+    draft = (await patchDraft(draft.id, { customerName: profileName })) ?? draft;
+  }
+
   const deps: ToolDeps = {
     products,
     getDraft: () => draft,
@@ -161,6 +166,7 @@ export async function handleAgentTurn(
     },
     async resetDraft() {
       draft = (await resetDraft(draft)) ?? draft;
+      if (profileName) draft = (await patchDraft(draft.id, { customerName: profileName })) ?? draft;
       return draft;
     },
     api: site,
@@ -272,6 +278,9 @@ export async function handleAgentTurn(
       text: `[Sistema] ${mentioned.name} ESTÁ na área de entrega (taxa ${mentioned.feeText}). Não diga que não entregamos lá.`,
     });
   }
+  // Dias que o cliente citou agora: a situação oficial vai junto, sem depender de o modelo consultar.
+  const dateNotice = storeInfo ? calendarNotice(job.text, storeInfo, new Date()) : null;
+  if (dateNotice) history.at(-1)?.parts.push({ text: dateNotice });
   // Tudo que torna uma rua "conhecida": a loja, o pedido e o que o cliente ou a Vizinha escreveram.
   const knownAddressTexts = [
     config.pickupAddress,
@@ -280,7 +289,7 @@ export async function handleAgentTurn(
     ...history.filter((content) => content.role === "user").flatMap((content) =>
       content.parts.map((part) => (typeof part.text === "string" ? part.text : ""))),
   ];
-  const rejection: { kind: "address" | "delivery" | "invented" | "other" } = { kind: "other" };
+  const rejection: { kind: "address" | "delivery" | "invented" | "calendar" | "other"; days?: DayStatus[] } = { kind: "other" };
 
   const model = createGeminiModel(
     buildSystemPrompt({
@@ -289,6 +298,7 @@ export async function handleAgentTurn(
       now: new Date(),
       firstContact,
       storeLine,
+      calendar: storeInfo ? calendarLines(storeInfo, new Date()) : [],
       draftSnapshot: describeDraft(draft, products),
       draftExpired: Boolean(options.draftExpired),
       facts: buildFacts({
@@ -327,6 +337,13 @@ export async function handleAgentTurn(
         if (mentioned && deniesDelivery(reply)) {
           rejection.kind = "delivery";
           return `[Aviso do sistema] Nós ENTREGAMOS em ${mentioned.name} (taxa ${mentioned.feeText}). Reescreva a resposta.`;
+        }
+        const contradictions = storeInfo ? findCalendarContradictions(reply, storeInfo, new Date()) : [];
+        if (storeInfo && contradictions.length) {
+          rejection.kind = "calendar";
+          rejection.days = contradictions.flatMap((item) => item.statuses);
+          logger.warn({ instanceId: job.instanceId, contradictions: contradictions.map((item) => item.sentence) }, "Agent reply contradicts the calendar; asking for a rewrite");
+          return contradictionNotice(contradictions, storeInfo, new Date());
         }
         const invented = findInventedClaims(reply, {
           hasPromotion: products.some((product) => product.emPromocao && Number(product.descontoPercentual) > 0),
@@ -381,6 +398,15 @@ export async function handleAgentTurn(
       return;
     }
 
+    if (result.blocked && rejection.kind === "calendar" && storeInfo) {
+      await logMessage(job.instanceId, job.remoteJid, "event", "Resposta barrada: contrariava a agenda da loja");
+      afterReply.length = 0;
+      const now = new Date();
+      const asked = mentionedDates(job.text, now, { weekdays: true }).flat().map((date) => dayStatus(storeInfo, date, now));
+      await send(calendarReply(asked.length ? asked : rejection.days ?? [], storeInfo, now));
+      return;
+    }
+
     if (result.blocked && rejection.kind === "invented") {
       await logMessage(job.instanceId, job.remoteJid, "event", "Resposta barrada: inventava oferta, promoção ou horário especial");
       afterReply.length = 0;
@@ -406,6 +432,14 @@ export async function handleAgentTurn(
       afterReply.push(buildMenuMessage(products, deps.business));
     }
     for (const message of afterReply) await send(message);
+
+    // Pedido completo e o modelo não mostrou o resumo: o código mostra, para o cliente só dizer "sim".
+    const changedOrder = result.toolCalls.some((call) => call.result.ok === true && Array.isArray(call.result.faltaPreencher));
+    if (changedOrder && !draft.orderId && draft.stage === "COLLECTING" && missingFields(draft, products).length === 0) {
+      const summary = await executeTool("ver_resumo", {}, deps);
+      await logMessage(job.instanceId, job.remoteJid, "tool", "ver_resumo", { args: {}, result: summary, auto: true });
+      if (summary.ok === false && !summary.tentarNovamente) await send(`Só um detalhe antes de fechar: ${String(summary.erro)}`);
+    }
 
     if (!reply && sentCount === 0) {
       await send(CONFUSED_REPLY);

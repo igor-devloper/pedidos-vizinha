@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 
 import { isManhiaRequestAuthenticated } from "@/lib/admin-auth";
+import { carregarPedidoPainel } from "@/lib/painel/pedidos";
 import { markPedidoPrinted, updatePedidoStatus } from "@/lib/pedido-service";
 
 const pedidoStatusSchema = z.enum([
@@ -39,8 +40,8 @@ export async function PATCH(
       return NextResponse.json({ error: "Informe o status." }, { status: 400 });
     }
 
-    const pedido = await updatePedidoStatus(id, payload.status as never);
-    return NextResponse.json(pedido);
+    await updatePedidoStatus(id, payload.status as never);
+    return NextResponse.json(await carregarPedidoPainel(`s:${id}`));
   } catch (error) {
     console.error("PATCH /api/manhia/pedidos/[id] error", error);
     return NextResponse.json(

@@ -18,6 +18,7 @@ const buttonVariants = cva(
           "bg-secondary text-secondary-foreground hover:bg-secondary/80",
         ghost:
           "hover:bg-accent hover:text-accent-foreground dark:hover:bg-accent/50",
+        success: "bg-open text-white hover:bg-open/90",
         link: "text-primary underline-offset-4 hover:underline",
       },
       size: {
@@ -26,6 +27,9 @@ const buttonVariants = cva(
         lg: "h-14 rounded-md px-6 text-lg has-[>svg]:px-5",
         icon: "size-12",
         "icon-sm": "size-12",
+        // Painel: área de toque cheia no celular, compacto no computador.
+        compact: "h-11 rounded-lg px-3.5 text-sm md:h-9 md:px-3 [&_svg:not([class*='size-'])]:size-4",
+        "icon-compact": "size-11 rounded-lg md:size-9 [&_svg:not([class*='size-'])]:size-4",
         "icon-lg": "size-14",
       },
     },

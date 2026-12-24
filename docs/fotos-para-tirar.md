@@ -16,16 +16,18 @@ Coloque os arquivos em `public/fotos/` com o nome exato abaixo (formato `.jpg`).
 |---|---|
 | `vizinha-cozinha.jpg` | A Vizinha na cozinha, sorrindo, com uma bandeja de salgados. |
 | `bandeja-festa.jpg` | Mesa de festa com os salgados variados (foto grande do topo do site). |
-| `coxinha.jpg` / `coxinha-de-frango.jpg` | Coxinhas, uma aberta mostrando o recheio. |
+| `coxinha.jpg` | Coxinhas, uma aberta mostrando o recheio. |
 | `bolinha-de-queijo.jpg` | Bolinhas de queijo, uma partida ao meio. |
 | `pastel-frito.jpg` | Pastéis fritos, um aberto. |
-| `pastel-frito-acucarado.jpg` | Pastéis açucarados. |
-| `pastel-de-carne.jpg` / `pastel-de-carne-acucarado.jpg` | Pastel de carne (salgado e açucarado). |
+| `pastel-frito-doce.jpg` | Pastéis açucarados. |
+| `empada-de-queijo.jpg` | Empadas de queijo (falta). |
+| `pastel-de-forno-de-queijo.jpg` | Pastéis de forno de queijo (falta). |
+| `pao-delicia.jpg` | Pão delícia (falta). |
 | `risole-misto.jpg` | Risoles, um aberto. |
 | `churros.jpg` | Churros com a cobertura que usa. |
 
 O nome do arquivo de cada sabor é o nome do sabor em minúsculas, sem acento, com hífen no lugar do espaço
-(ex.: "Pastel frito açucarado" vira `pastel-frito-acucarado.jpg`). Os sabores vêm do cadastro de cada produto no painel.
+(ex.: "Pastel frito doce" vira `pastel-frito-doce.jpg`; apelidos como "Pastel frito de carne" usam a foto do nome oficial). Os sabores vêm do cadastro de cada produto no painel.
 
 ## Antes de subir
 Reduza cada foto para até 1600 px de largura e menos de 400 KB (por exemplo em squoosh.app, formato JPG).

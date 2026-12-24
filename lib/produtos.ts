@@ -26,6 +26,8 @@ export type ProdutoPayloadInput = {
   imagemBase64?: string;
   categoria?: ProductCategory;
   productTypeId?: string | null;
+  /** Quantidade mínima por pedido; o servidor escolhe o tipo de produto que corresponde. */
+  minimoPorPedido?: number | string | null;
   totalUnidades?: number | string;
   maxTiposSalgado?: number | string;
   permitePagamentoParcial?: boolean;

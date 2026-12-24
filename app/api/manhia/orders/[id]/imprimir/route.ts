@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 
 import { isManhiaRequestAuthenticated } from "@/lib/admin-auth";
-import { printCartOrderReceipt, serializeCartOrderForAdmin } from "@/lib/cart-order-service";
+import { printCartOrderReceipt } from "@/lib/cart-order-service";
+import { carregarPedidoPainel } from "@/lib/painel/pedidos";
 
 export async function POST(
   req: Request,
@@ -13,9 +14,9 @@ export async function POST(
 
   try {
     const { id } = await context.params;
-    const order = await printCartOrderReceipt(id);
+    await printCartOrderReceipt(id);
 
-    return NextResponse.json(serializeCartOrderForAdmin(order));
+    return NextResponse.json(await carregarPedidoPainel(`c:${id}`));
   } catch (error) {
     console.error("POST /api/manhia/orders/[id]/imprimir error", error);
     return NextResponse.json(

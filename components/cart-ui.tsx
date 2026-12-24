@@ -34,6 +34,17 @@ import { DELIVERY_AREA_DESCRIPTION, getDeliveryFee, type FulfillmentType } from 
 import type { CartAudience } from "@/lib/cart";
 import { getAllowedSalgadoTypes, validateCartItemQuantities } from "@/lib/cart-quantity";
 
+/** Produto vendido a partir de meio cento: os atalhos escolhem o tamanho em vez de somar. */
+const TAMANHOS_DO_CENTO = [
+  { amount: 50, label: "Meio cento" },
+  { amount: 100, label: "1 cento" },
+  { amount: 200, label: "2 centos" },
+];
+const SOMAR_DE_UMA_VEZ = [
+  { amount: 50, label: "+ 50" },
+  { amount: 100, label: "+ 100" },
+];
+
 type CartItem = {
   id: string;
   productId: string;
@@ -354,6 +365,7 @@ export function AddToCartControls({
 }) {
   const requiredMinimum = usesMinimumQuantity ? Math.max(1, minimumQuantity || 1) : 1;
   const step = usesMinimumQuantity ? 10 : 1;
+  const porCento = usesMinimumQuantity && requiredMinimum === 50;
   const [quantity, setQuantity] = useState(String(requiredMinimum));
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -465,16 +477,17 @@ export function AddToCartControls({
         </div>
 
         {usesMinimumQuantity ? (
-          <div className="flex flex-wrap gap-2" role="group" aria-label="Somar de uma vez">
-            {[50, 100].map((amount) => (
+          <div className="flex flex-wrap gap-2" role="group" aria-label={porCento ? "Escolher o tamanho" : "Somar de uma vez"}>
+            {(porCento ? TAMANHOS_DO_CENTO : SOMAR_DE_UMA_VEZ).map(({ amount, label }) => (
               <Button
                 key={amount}
                 type="button"
                 variant="outline"
-                onClick={() => changeBy(amount)}
-                className="h-12 rounded-full border-2 border-[var(--cart-border)] px-5 text-base font-bold text-[var(--cart-dark)]"
+                onClick={() => changeBy(porCento ? amount - (currentQuantity || requiredMinimum) : amount)}
+                aria-pressed={porCento ? currentQuantity === amount : undefined}
+                className="h-12 rounded-full border-2 border-[var(--cart-border)] px-5 text-base font-bold text-[var(--cart-dark)] aria-pressed:border-[var(--cart-accent)] aria-pressed:bg-[var(--cart-surface)]"
               >
-                + {amount}
+                {label}
               </Button>
             ))}
           </div>

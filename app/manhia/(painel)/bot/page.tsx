@@ -1,7 +1,6 @@
-import { getManhiaPassword, isManhiaAuthenticated } from "@/lib/admin-auth";
+import { isManhiaAuthenticated } from "@/lib/admin-auth";
 import { getBotServiceMeta } from "@/lib/bot-service";
 import { prisma } from "@/lib/db";
-import { ManhiaLoginForm } from "@/components/manhia-login-form";
 import { ManhiaBotDashboard } from "@/components/manhia-bot-dashboard";
 
 type InstanceItem = {
@@ -81,12 +80,8 @@ async function getInstances(): Promise<InstanceItem[]> {
 }
 
 export default async function ManhiaBotPage() {
-  const isConfigured = Boolean(getManhiaPassword());
-  const authenticated = await isManhiaAuthenticated();
-
-  if (!authenticated) {
-    return <ManhiaLoginForm isConfigured={isConfigured} />;
-  }
+  // O layout mostra o login; aqui só evita carregar dados sem sessão.
+  if (!(await isManhiaAuthenticated())) return null;
 
   const [instances, flows] = await Promise.all([getInstances(), getFlows()]);
   const botMeta = getBotServiceMeta();

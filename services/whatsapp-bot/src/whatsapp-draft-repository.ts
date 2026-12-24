@@ -106,10 +106,11 @@ const RESET_PATCH = {
   items: [], whatsappOfferDueAt: null, summarySentAt: null,
 } as const;
 
+/** O nome não conta: ele vem sozinho do perfil do WhatsApp. */
 export function draftHasProgress(draft: WhatsappDraft) {
   return (Array.isArray(draft.items) && draft.items.length > 0)
     || Boolean(draft.fulfillmentType || draft.scheduledAt || draft.deliveryStreet || draft.paymentMethod
-      || draft.paymentPercentage || draft.customerName);
+      || draft.paymentPercentage);
 }
 
 /**

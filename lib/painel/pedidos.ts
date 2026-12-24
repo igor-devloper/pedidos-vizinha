@@ -1,0 +1,235 @@
+import type { Order, OrderItem, Pedido, PedidoItem, Prisma } from "@prisma/client";
+
+import { getBusinessDateKey } from "@/lib/business-hours";
+import { prisma } from "@/lib/db";
+import { MANHIA_ORDER_HISTORY_QUERY, MANHIA_PEDIDO_HISTORY_QUERY } from "@/lib/order-history";
+import { calculatePaymentAmounts } from "@/lib/pedidos";
+import { criarPadronizador, type Padronizador } from "@/lib/sabores-catalogo";
+import { getCatalogoSabores } from "@/lib/sabores-service";
+import { nomeDoProduto } from "@/lib/painel/nomes";
+import type { PedidoPainel, StatusPainel } from "@/lib/painel/tipos";
+
+const ORDER_STATUS: Record<Order["status"], StatusPainel> = {
+  PENDING: "PENDENTE",
+  PAID: "PAGO",
+  READY: "PRONTO",
+  DELIVERED: "ENTREGUE",
+  CANCELLED: "CANCELADO",
+};
+
+const PEDIDO_STATUS: Record<Pedido["status"], StatusPainel> = {
+  PENDENTE_PAGAMENTO: "PENDENTE",
+  PAGO: "PAGO",
+  EM_PREPARO: "PAGO",
+  PRONTO: "PRONTO",
+  ENTREGUE: "ENTREGUE",
+  CANCELADO: "CANCELADO",
+};
+
+const iso = (data: Date | null | undefined) => data?.toISOString() ?? null;
+const centavos = (valor: number) => Number(valor.toFixed(2));
+
+const horaDaLoja = new Intl.DateTimeFormat("pt-BR", {
+  timeZone: "America/Sao_Paulo",
+  hour: "2-digit",
+  minute: "2-digit",
+});
+
+function pagamentoDoPedido(input: {
+  status: StatusPainel;
+  provisionado: boolean;
+  total: number;
+  totalComTaxa: number;
+  cobrado: number;
+  saldoCobrado: number | null;
+  saldoPagoEm: Date | null;
+}) {
+  // Pendente nunca entrou; cancelado só conta se chegou a ser pago (tem provisão registrada).
+  const entrou = input.status !== "PENDENTE" && (input.status !== "CANCELADO" || input.provisionado);
+  const saldoPago = input.saldoPagoEm ? (input.saldoCobrado ?? 0) : 0;
+  const pago = entrou ? centavos(input.cobrado + saldoPago) : 0;
+  const falta = input.saldoPagoEm ? 0 : Math.max(0, centavos(input.totalComTaxa - pago));
+  const segunda = input.saldoPagoEm ? 0 : Math.max(0, centavos(input.totalComTaxa - input.cobrado));
+  return { pago, saldo: falta < 0.01 ? 0 : falta, segundaMetade: segunda < 0.01 ? 0 : segunda };
+}
+
+type OrderComItens = Order & { items: OrderItem[] };
+
+export function orderParaPainel(order: OrderComItens, padrao: Padronizador): PedidoPainel {
+  const status = ORDER_STATUS[order.status];
+  const total = Number(order.totalAmount);
+  return {
+    chave: `c:${order.id}`,
+    id: order.id,
+    origem: order.source === "WHATSAPP" ? "WHATSAPP" : order.source === "ADMIN" ? "PAINEL" : "SITE",
+    codigo: order.code || order.id.slice(0, 10).toUpperCase(),
+    status,
+    confeiteira: order.isConfeiteira,
+    cliente: order.customerName?.trim() || "Cliente sem nome",
+    telefone: order.customerPhone,
+    email: order.customerEmail,
+    observacoes: null,
+    criadoEm: order.createdAt.toISOString(),
+    // O carrinho grava o horário da loja como se fosse UTC: lê os campos direto, sem converter fuso.
+    dia: order.scheduledAt?.toISOString().slice(0, 10) ?? null,
+    hora: order.scheduledAt?.toISOString().slice(11, 16) ?? null,
+    entrega:
+      order.fulfillmentType === "DELIVERY"
+        ? {
+            endereco: order.deliveryAddress || "Endereço não informado",
+            referencia: order.deliveryReference,
+            bairro: order.deliveryNeighborhood,
+            mapsUrl: order.deliveryMapsUrl,
+            taxa: Number(order.deliveryFee),
+            taxaCombinada: order.deliveryFeeAgreed,
+          }
+        : null,
+    pagamento: {
+      forma: order.paymentMethodLabel,
+      percentual: order.paymentPercentage,
+      total,
+      cobrado: Number(order.chargedAmount),
+      ...pagamentoDoPedido({
+        status,
+        provisionado: Number(order.provisionAmount) > 0,
+        total,
+        totalComTaxa: calculatePaymentAmounts(total, 100, order.paymentMethod).totalToCharge,
+        cobrado: Number(order.chargedAmount),
+        saldoCobrado: order.saldoTotalCobrado === null ? null : Number(order.saldoTotalCobrado),
+        saldoPagoEm: order.saldoPagoAt,
+      }),
+      saldoPagoEm: iso(order.saldoPagoAt),
+      saldoManual: Boolean(order.saldoPaymentId?.startsWith("manual-")),
+      cobrancaSaldoEm: iso(order.saldoCobrancaEnviadaAt),
+      cupom: null,
+    },
+    itens: order.items.map((item) => {
+      const sabores = padrao.itens(item.selectedItems);
+      const nome = nomeDoProduto(item.productName);
+      return {
+        id: item.id,
+        produtoId: item.productId,
+        nome,
+        nomeNaVenda: nome === item.productName ? null : item.productName,
+        quantidade: item.quantity,
+        unidades: sabores.reduce((soma, sabor) => soma + sabor.quantidade, 0) || item.quantity,
+        precoUnitario: Number(item.unitPrice),
+        subtotal: Number(item.subtotal),
+        sabores,
+      };
+    }),
+    avisos: {
+      cliente: iso(order.notificadoClienteAt),
+      loja: iso(order.notificadoVizinhaAt),
+      pronto: iso(order.notificadoProntoClienteAt),
+      motoboy: iso(order.notifiedCourierAt),
+      impresso: iso(order.impressoAutomaticamenteAt),
+    },
+    provisao: { valor: Number(order.provisionAmount), repassadaEm: iso(order.provisionTransferredAt) },
+  };
+}
+
+type PedidoComItens = Omit<Pedido, "mpWebhookPayload"> & { itens: PedidoItem[] };
+
+export function pedidoSimplesParaPainel(pedido: PedidoComItens, padrao: Padronizador): PedidoPainel {
+  const status = PEDIDO_STATUS[pedido.status];
+  const sabores = padrao.itens(pedido.itens);
+  const nome = nomeDoProduto(pedido.produtoNomeSnapshot);
+  const total = Number(pedido.subtotal);
+  return {
+    chave: `s:${pedido.id}`,
+    id: pedido.id,
+    origem: "SITE",
+    codigo: pedido.codigo,
+    status,
+    confeiteira: false,
+    cliente: pedido.clienteNome.trim() || "Cliente sem nome",
+    telefone: pedido.clienteTelefone,
+    email: pedido.clienteEmail,
+    observacoes: pedido.observacoes,
+    criadoEm: pedido.createdAt.toISOString(),
+    dia: getBusinessDateKey(pedido.dataEntrega),
+    hora: horaDaLoja.format(pedido.dataEntrega),
+    entrega: null,
+    pagamento: {
+      forma: pedido.metodoPagamentoLabel,
+      percentual: pedido.percentualPagamento,
+      total,
+      cobrado: Number(pedido.totalCobrado),
+      ...pagamentoDoPedido({
+        status,
+        provisionado: Number(pedido.provisionAmount) > 0,
+        total,
+        totalComTaxa: calculatePaymentAmounts(total, 100, pedido.metodoPagamento).totalToCharge,
+        cobrado: Number(pedido.totalCobrado),
+        saldoCobrado: pedido.saldoTotalCobrado === null ? null : Number(pedido.saldoTotalCobrado),
+        saldoPagoEm: pedido.saldoPagoAt,
+      }),
+      saldoPagoEm: iso(pedido.saldoPagoAt),
+      // Esta tabela não guarda quem pagou o saldo: sem link criado, só pode ter sido marcado à mão.
+      saldoManual: Boolean(pedido.saldoPagoAt && !pedido.saldoInitPoint),
+      cobrancaSaldoEm: iso(pedido.saldoCobrancaEnviadaAt),
+      cupom: pedido.cupomCodigoSnapshot,
+    },
+    itens: [
+      {
+        id: pedido.id,
+        produtoId: pedido.produtoId,
+        nome,
+        nomeNaVenda: nome === pedido.produtoNomeSnapshot ? null : pedido.produtoNomeSnapshot,
+        quantidade: 1,
+        unidades: pedido.totalUnidades,
+        precoUnitario: Number(pedido.produtoPrecoSnapshot),
+        subtotal: total,
+        sabores,
+      },
+    ],
+    avisos: {
+      cliente: iso(pedido.notificadoClienteAt),
+      loja: iso(pedido.notificadoVizinhaAt),
+      pronto: iso(pedido.notificadoProntoClienteAt),
+      motoboy: null,
+      impresso: iso(pedido.impressoAutomaticamenteAt),
+    },
+    provisao: { valor: Number(pedido.provisionAmount), repassadaEm: iso(pedido.provisionTransferredAt) },
+  };
+}
+
+/** Folga entre o relógio do banco e o do servidor, para não perder mudança no limite da consulta. */
+const FOLGA_CURSOR_MS = 15_000;
+
+/** Ponto de partida da próxima atualização automática. Gerar antes de consultar os pedidos. */
+export const novoCursor = () => new Date(Date.now() - FOLGA_CURSOR_MS).toISOString();
+
+/** Todos os pedidos, ou só os que mudaram depois de `desde` (atualização automática do painel). */
+export async function carregarPedidosPainel(desde?: Date): Promise<PedidoPainel[]> {
+  const where = desde ? { updatedAt: { gte: desde } } : undefined;
+  const [catalogo, orders, pedidos] = await Promise.all([
+    getCatalogoSabores(),
+    prisma.order.findMany({ ...MANHIA_ORDER_HISTORY_QUERY, where }),
+    prisma.pedido.findMany({ ...MANHIA_PEDIDO_HISTORY_QUERY, where }),
+  ]);
+  const padrao = criarPadronizador(catalogo);
+  return [
+    ...orders.map((order) => orderParaPainel(order, padrao)),
+    ...pedidos.map((pedido) => pedidoSimplesParaPainel(pedido, padrao)),
+  ].sort((a, b) => b.criadoEm.localeCompare(a.criadoEm));
+}
+
+/** Um pedido só, relido do banco: resposta das rotas que mudam o pedido. */
+export async function carregarPedidoPainel(chave: string): Promise<PedidoPainel> {
+  const id = chave.slice(2);
+  const padrao = criarPadronizador(await getCatalogoSabores());
+  if (chave.startsWith("c:")) {
+    const order = await prisma.order.findUnique({ where: { id }, include: { items: true } });
+    if (order) return orderParaPainel(order, padrao);
+  } else {
+    const pedido = await prisma.pedido.findUnique({
+      where: { id },
+      include: { itens: true },
+      omit: { mpWebhookPayload: true },
+    } satisfies Prisma.PedidoFindUniqueArgs);
+    if (pedido) return pedidoSimplesParaPainel(pedido, padrao);
+  }
+  throw new Error("Pedido não encontrado.");
+}

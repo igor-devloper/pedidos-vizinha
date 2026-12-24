@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 
 import { isManhiaRequestAuthenticated } from "@/lib/admin-auth";
+import { carregarPedidoPainel } from "@/lib/painel/pedidos";
 import { markPedidoPaidManually } from "@/lib/pedido-service";
 
 const manualPaymentSchema = z.object({
@@ -20,13 +21,13 @@ export async function PATCH(
   try {
     const { id } = await context.params;
     const payload = manualPaymentSchema.parse(await req.json().catch(() => ({})));
-    const pedido = await markPedidoPaidManually({
+    await markPedidoPaidManually({
       id,
       valorPago: payload.valorPago,
       observacao: payload.observacao || "Pagamento em dinheiro confirmado",
     });
 
-    return NextResponse.json(pedido);
+    return NextResponse.json(await carregarPedidoPainel(`s:${id}`));
   } catch (error) {
     console.error("PATCH /api/manhia/pedidos/[id]/pagamento-manual error", error);
     return NextResponse.json(

@@ -105,6 +105,21 @@ export function describeSpecialDates(schedule: OperationSchedule, now: Date) {
     });
 }
 
+/** As mesmas datas especiais, dia a dia, para o bot decidir em código (sem interpretar texto). */
+export function listSpecialDays(schedule: OperationSchedule, now: Date) {
+  const todayKey = getBusinessDateKey(now);
+  return Object.entries(schedule.overrides ?? {})
+    .filter(([dateKey]) => dateKey >= todayKey)
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([date, entry]) => ({
+      date,
+      open: entry.isOpen,
+      openHour: entry.isOpen ? entry.openHour : null,
+      closeHour: entry.isOpen ? entry.closeHour : null,
+      note: entry.note || null,
+    }));
+}
+
 /** Menor horário válido de encomenda, procurando nos próximos dias. */
 export function findEarliestSlot(
   now: Date,
@@ -191,6 +206,7 @@ export function buildStoreInfo({
     todayHours: today ? `das ${formatHour(today.openHour)} às ${formatHour(today.closeHour)}` : "fechado hoje",
     weeklyHours: describeWeeklyHours(schedule).map((day) => day.text),
     specialDates: describeSpecialDates(schedule, now),
+    specialDays: listSpecialDays(schedule, now),
     minimumLeadHours,
     slotMinutes: BUSINESS_RULES.slotMinutes,
     earliestOrderTime: earliest ? earliest.toISOString() : null,
@@ -233,10 +249,18 @@ export function checkSchedule(scheduledAt: Date, input: ScheduleInput = {}): Sch
     const earliest = findEarliestSlot(now, minimumLeadHours, schedule);
     const options = suggestions();
 
+    // Dia que já passou (ex.: ano errado): não culpa a antecedência nem o dia da semana.
+    if (scheduledAt.getTime() < now.getTime()) {
+      return { ok: false, reason: "Essa data e horário já passaram.", suggestions: options };
+    }
+
     if (!day) {
+      const special = schedule.overrides?.[getBusinessDateKey(scheduledAt)];
       return {
         ok: false,
-        reason: `Não atendemos ${CLOSED_DAY_PHRASES[weekday]}.`,
+        reason: special
+          ? `${capitalize(WEEKDAY_NAMES[weekday])} (${formatDayMonth(scheduledAt)}) estaremos fechados${special.note ? ` (${special.note})` : ""}.`
+          : `Não atendemos ${CLOSED_DAY_PHRASES[weekday]}.`,
         suggestions: options,
       };
     }

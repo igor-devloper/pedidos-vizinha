@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 
 import { isValidManhiaSessionToken, MANHIA_COOKIE_NAME } from "@/lib/admin-auth";
 import { prisma } from "@/lib/db";
-import { productImageUrl } from "@/lib/product-image";
+import { carregarProdutosPainel, PRODUTO_DO_PAINEL, produtoParaPainel, tipoParaMinimo } from "@/lib/painel/cadastros";
 import { slugify } from "@/lib/pedidos";
 import { type ProdutoPayloadInput, validateProdutoPayload } from "@/lib/produtos";
 
@@ -26,19 +26,7 @@ export async function GET(req: Request) {
   }
 
   try {
-    const produtos = await prisma.produto.findMany({
-      orderBy: { createdAt: "desc" },
-      omit: { imagemBase64: true },
-      include: { productType: true },
-    });
-
-    return NextResponse.json(
-      produtos.map((produto) => ({
-        ...produto,
-        imagemUrl: productImageUrl(produto),
-        productTypeName: produto.productType?.name || null,
-      }))
-    );
+    return NextResponse.json(await carregarProdutosPainel());
   } catch (error) {
     console.error("GET /api/manhia/produtos error", error);
     return NextResponse.json({ error: "Erro ao carregar produtos." }, { status: 500 });
@@ -67,16 +55,15 @@ export async function POST(req: Request) {
     const produto = await prisma.produto.create({
       data: {
         ...validation.data,
+        ...(Number(body.minimoPorPedido) > 0
+          ? { productTypeId: await tipoParaMinimo(Math.floor(Number(body.minimoPorPedido)), validation.data.productTypeId) }
+          : {}),
         slug: existing ? `${slugBase}-${Date.now().toString(36)}` : slugBase,
       } as never,
-      omit: { imagemBase64: true },
-      include: { productType: true },
+      ...PRODUTO_DO_PAINEL,
     });
 
-    return NextResponse.json(
-      { ...produto, imagemUrl: productImageUrl(produto), productTypeName: produto.productType?.name || null },
-      { status: 201 }
-    );
+    return NextResponse.json(produtoParaPainel(produto), { status: 201 });
   } catch (error) {
     console.error("POST /api/manhia/produtos error", error);
     return NextResponse.json({ error: "Erro ao criar produto." }, { status: 500 });

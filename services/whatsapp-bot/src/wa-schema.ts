@@ -1,8 +1,8 @@
 import { db } from "./db.js";
 import { logger } from "./logger.js";
 
-// Mantido em sincronia com prisma/migrations/20260905120000_add_whatsapp_session_tables
-// e 20260906120000_add_whatsapp_agent_tables.
+// Mantido em sincronia com prisma/migrations/20260905120000_add_whatsapp_session_tables,
+// 20260906120000_add_whatsapp_agent_tables e 20261224120000_add_order_reminders.
 // O bot também cria as tabelas (IF NOT EXISTS) para não depender de `prisma migrate deploy`.
 export const WA_SCHEMA_STATEMENTS = [
   `CREATE TABLE IF NOT EXISTS "wa_auth" (
@@ -57,6 +57,14 @@ export const WA_SCHEMA_STATEMENTS = [
     "message_id" TEXT NOT NULL,
     "seen_at" TIMESTAMPTZ(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT "wa_inbound_seen_pkey" PRIMARY KEY ("instance_id", "message_id")
+)`,
+  `CREATE TABLE IF NOT EXISTS "wa_order_reminder" (
+    "draft_id" TEXT NOT NULL,
+    "anchor" TEXT NOT NULL,
+    "step" INTEGER NOT NULL,
+    "kind" TEXT NOT NULL,
+    "sent_at" TIMESTAMPTZ(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT "wa_order_reminder_pkey" PRIMARY KEY ("draft_id", "anchor", "step")
 )`,
 ];
 

@@ -61,6 +61,16 @@ export function resolveDate(now: Date, args: DateArgs): { ok: true; date: LocalD
   const today = localParts(now);
   const todayDate: LocalDate = { year: today.year, month: today.month, day: today.day };
 
+  // O modelo às vezes manda "amanha" ou "sábado" no campo da data.
+  if (args.data && !/\d/.test(args.data)) {
+    const word = stripAccents(args.data).toLowerCase().trim();
+    return ["hoje", "amanha", "depois de amanha"].includes(word)
+      ? resolveDate(now, { dia_relativo: word })
+      : WEEKDAYS[word.replace(/-?feira/, "").trim()] !== undefined
+        ? resolveDate(now, { dia_da_semana: word })
+        : { ok: false, erro: `Data inválida: "${args.data}". Use AAAA-MM-DD.` };
+  }
+
   if (args.data) {
     const iso = String(args.data).trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
     const br = String(args.data).trim().match(/^(\d{1,2})\/(\d{1,2})(?:\/(\d{4}))?$/);
@@ -69,11 +79,13 @@ export function resolveDate(now: Date, args: DateArgs): { ok: true; date: LocalD
       : br
         ? { year: br[3] ? Number(br[3]) : today.year, month: Number(br[2]), day: Number(br[1]) }
         : null;
-    if (!date || date.month < 1 || date.month > 12 || date.day < 1 || date.day > 31) {
+    if (!date || date.day < 1 || addDays(date, 0).month !== date.month || addDays(date, 0).day !== date.day) {
       return { ok: false, erro: `Data inválida: "${args.data}". Use AAAA-MM-DD.` };
     }
-    // "dia 10" sem ano já passado neste ano → próximo ano.
-    if (br && !br[3] && Date.UTC(date.year, date.month - 1, date.day) < Date.UTC(today.year, today.month - 1, today.day)) {
+    // Ano que já passou é erro do modelo (caso real: "2024-12-24" em dezembro de 2026): vale o dia e o mês.
+    if (date.year < today.year) date.year = today.year;
+    // Dia e mês já passados neste ano → próximo ano.
+    if (Date.UTC(date.year, date.month - 1, date.day) < Date.UTC(today.year, today.month - 1, today.day)) {
       date.year += 1;
     }
     return { ok: true, date };
