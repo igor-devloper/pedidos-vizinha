@@ -53,6 +53,7 @@ function harness(overrides: { products?: AgentProduct[]; draft?: Partial<DraftSt
       const result = checkSchedule(new Date(iso), { now: clock, storeOpenManually: !overrides.closedByOwner });
       return result.ok ? { ok: true } : { ok: false, reason: result.reason, suggestions: result.suggestions };
     },
+    async changePayment() { throw new Error("não esperado neste teste"); },
     async requestOrder(_id, preview) {
       orderCalls.push(preview);
       return preview

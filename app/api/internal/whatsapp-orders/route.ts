@@ -1,10 +1,9 @@
 import { NextResponse } from "next/server";
 import { MetodoPagamento, OrderSource } from "@prisma/client";
 import { prisma } from "@/lib/db";
-import { createCartMercadoPagoPixPayment, MercadoPagoApiError, getMercadoPagoErrorMessage } from "@/lib/mercado-pago";
+import { MercadoPagoApiError, getMercadoPagoErrorMessage } from "@/lib/mercado-pago";
 import { createValidatedOrder, previewValidatedOrder, type NormalizedOrderInput } from "@/lib/order-creation-service";
-import { validadeDoPix } from "@/lib/estoque-service";
-import { recordOrderEvent } from "@/lib/order-audit";
+import { gerarPixDoPedido, TrocaPagamentoError, trocarFormaDePagamento } from "@/lib/troca-pagamento";
 import { hasValidInternalAuthorization } from "@/lib/internal-auth";
 import { getOrderCheckoutUrl } from "@/lib/order-urls";
 
@@ -25,6 +24,13 @@ export async function POST(request: Request) {
     const body = await request.json();
     const draft = await prisma.whatsappOrderDraft.findUnique({ where: { id: String(body.draftId) } });
     if (!draft) return NextResponse.json({ error: "Draft não encontrado." }, { status: 404 });
+    // Pedido já criado e o cliente quer pagar de outro jeito (ou pediu o Pix de novo).
+    if (body.changePaymentTo !== undefined) {
+      if (!draft.orderId) return NextResponse.json({ error: "O pedido ainda não foi criado." }, { status: 409 });
+      if (!["PIX", "CARTAO_CREDITO", "CARTAO_DEBITO"].includes(body.changePaymentTo)) return NextResponse.json({ error: "Forma de pagamento inválida." }, { status: 400 });
+      const { order, trocou, pixCopyPaste } = await trocarFormaDePagamento(draft.orderId, body.changePaymentTo as MetodoPagamento);
+      return NextResponse.json({ order, changed: trocou, pixCopyPaste, checkoutUrl: pixCopyPaste ? undefined : getOrderCheckoutUrl(order.id) });
+    }
     if (draft.orderId) {
       const order = await prisma.order.findUnique({ where: { id: draft.orderId }, include: { items: true } });
       if (!order) return NextResponse.json({ error: "Pedido vinculado não encontrado." }, { status: 404 });
@@ -66,22 +72,8 @@ export async function POST(request: Request) {
     }
     const order = await createValidatedOrder(input);
     if (order.paymentMethod === MetodoPagamento.PIX) {
-      const payment = await createCartMercadoPagoPixPayment({
-        order,
-        payer: { email: order.customerEmail, name: order.customerName, phone: order.customerPhone },
-        chargedAmount: Number(order.chargedAmount),
-        expiraEm: await validadeDoPix(order.createdAt),
-      });
-      await prisma.order.update({
-        where: { id: order.id },
-        data: {
-          mercadoPagoPaymentId: String(payment.id), mercadoPagoStatusDetail: payment.statusDetail,
-          pixQrCode: payment.qrCode, pixQrCodeBase64: payment.qrCodeBase64,
-          pixExpirationDate: payment.expirationDate ? new Date(payment.expirationDate) : null,
-        },
-      });
+      const payment = await gerarPixDoPedido(order);
       await prisma.whatsappOrderDraft.update({ where: { id: draft.id }, data: { orderId: order.id, status: "AWAITING_PAYMENT", stage: "ORDER_CREATED", whatsappOfferDueAt: null } });
-      await recordOrderEvent({ orderId: order.id, event: "PAYMENT_CREATED", source: "WHATSAPP", newStatus: order.status, metadata: { paymentId: String(payment.id), method: "PIX" } });
       return NextResponse.json({ order, pixCopyPaste: payment.qrCode, paymentStatus: payment.status });
     }
     await prisma.whatsappOrderDraft.update({ where: { id: draft.id }, data: { orderId: order.id, status: "AWAITING_PAYMENT", stage: "ORDER_CREATED", whatsappOfferDueAt: null } });
@@ -91,6 +83,7 @@ export async function POST(request: Request) {
       console.error("WhatsApp Mercado Pago payment failed", { status: error.status });
       return NextResponse.json({ error: getMercadoPagoErrorMessage(error), code: "PAYMENT_PROVIDER_ERROR" }, { status: 502 });
     }
+    if (error instanceof TrocaPagamentoError) return NextResponse.json({ error: error.message, code: "PAYMENT_CHANGE_REFUSED" }, { status: 409 });
     return NextResponse.json({ error: error instanceof Error ? error.message : "Falha ao criar pedido." }, { status: 400 });
   }
 }

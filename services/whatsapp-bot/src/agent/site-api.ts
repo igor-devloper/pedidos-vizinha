@@ -1,5 +1,5 @@
 import { config } from "../config.js";
-import { requestWhatsappOrder, type OrderResponse } from "../internal-order-client.js";
+import { requestPaymentChange, requestWhatsappOrder, type OrderResponse } from "../internal-order-client.js";
 
 // Cliente das rotas internas do site: horários, validação de data/hora, resumo e criação do pedido.
 // As regras de negócio moram no site; o bot só pergunta.
@@ -41,6 +41,7 @@ export type SiteApi = {
   storeInfo(fresh?: boolean): Promise<StoreInfo>;
   checkSchedule(scheduledAtIso: string, productIds: string[]): Promise<ScheduleResult>;
   requestOrder(draftId: string, preview: boolean): Promise<OrderRequestResult>;
+  changePayment(draftId: string, method: string): Promise<OrderRequestResult>;
 };
 
 async function internalFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
@@ -78,6 +79,9 @@ export function createSiteApi(): SiteApi {
     },
     requestOrder(draftId, preview) {
       return requestWhatsappOrder(config.appUrl, config.internalOrderApiKeys, draftId, preview);
+    },
+    changePayment(draftId, method) {
+      return requestPaymentChange(config.appUrl, config.internalOrderApiKeys, draftId, method);
     },
   };
 }
