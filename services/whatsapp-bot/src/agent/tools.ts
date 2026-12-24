@@ -73,10 +73,16 @@ function parsePaymentMethod(value: unknown) {
 const AFFIRMATIVE = /^((show|top|massa|beleza|blz|ok|okay|entao|então)\s+)*(show|top|massa|joia|bacana|de acordo|manda ver|pode gerar|pode fechar|pode finalizar|gera|gere|fecha|sim|s|ss|simm+|pode|pode sim|pode ser|pode confirmar|confirmo|confirmado|confirma|confirmar|isso|isso mesmo|isso ai|ok|okay|okey|certo|certinho|correto|fechado|fechou|perfeito|otimo|beleza|blz|bora|vamos|positivo|tudo certo|ta certo|esta certo|ta bom|esta bom|quero|uhum|aham|claro|com certeza|tente novamente|tenta novamente|tentar novamente)\b/;
 const HESITATION = /\b(mas|porem|so que|trocar|troca|mudar|muda|mude|alterar|altera|errado|errada|espera|aguarda|calma|nao)\b/;
 
+// "Sim" que vem com outra coisa junto ("pode ser às 17h?", "coloca mais 10"): primeiro ajusta, depois confirma de novo.
+const CHANGE_REQUEST = /\b(amanha|hoje|horario|hrs?|horas?|dia|manha|tarde|noite|cedo|meio dia|segunda|terca|quarta|quinta|sexta|sabado|domingo|acrescent\w*|adicion\w*|coloc\w*|bota\w*|inclu\w*|aument\w*|diminu\w*|tir(a|ar|e|em)|entreg\w*|retir\w*|endereco|rua|bairro|cartao|credito|debito|outr[oa]s?|vez de|lugar de|queria|gostaria|prefiro|tambem|faltou|cancel\w*|desist\w*)\b/;
+
 /** O cliente confirmou claramente? Trava extra contra o modelo finalizar sozinho. */
 export function isClearConfirmation(message: string) {
   const cleaned = norm(message).replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim();
-  return AFFIRMATIVE.test(cleaned) && !HESITATION.test(cleaned);
+  if (!AFFIRMATIVE.test(cleaned) || HESITATION.test(cleaned)) return false;
+  if (message.includes("?")) return false;
+  const rest = norm(message).replace(/\b(bom dia|boa tarde|boa noite)\b/g, " ").replace(/\b(50|100)\s*%/g, " ");
+  return !/\d/.test(rest) && !CHANGE_REQUEST.test(rest);
 }
 
 export function buildMenuMessage(products: AgentProduct[], business: ToolDeps["business"]) {
@@ -602,7 +608,7 @@ async function finalizeOrder(deps: ToolDeps): Promise<ToolResult> {
     return { ok: false, erro: "O cliente ainda não respondeu ao resumo. Pergunte se confirma e aguarde." };
   }
   if (!isClearConfirmation(deps.lastCustomerText())) {
-    return { ok: false, erro: "O cliente não confirmou com clareza. Pergunte de novo, de forma simples: 'Posso confirmar o pedido?'" };
+    return { ok: false, erro: "O cliente não confirmou com clareza. Se ele pediu alguma mudança ou perguntou algo (mesmo dizendo 'sim' junto), resolva isso primeiro e chame ver_resumo de novo. Se não pediu nada, pergunte de forma simples: 'Posso confirmar o pedido?'" };
   }
   const missing = missingFields(draft, deps.products);
   if (missing.length) return { ok: false, erro: "O pedido mudou e está incompleto.", faltaPreencher: missing };

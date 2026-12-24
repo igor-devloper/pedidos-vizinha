@@ -14,3 +14,12 @@ test("não confirma quando há dúvida ou pedido de mudança", () => {
     assert.equal(isClearConfirmation(text), false, text);
   }
 });
+
+test("'sim' junto com mudança ou pergunta não fecha o pedido", () => {
+  for (const text of ["Sim\nPode ser pra as 17hrs?", "sim, pode ser amanhã", "sim, no cartão", "ok, coloca mais 10 coxinhas", "pode ser às 15h", "sim, quanto fica?", "Sim. Queria trocar para entrega"]) {
+    assert.equal(isClearConfirmation(text), false, text);
+  }
+  for (const text of ["Sim, boa tarde", "sim, 100%", "Sim, pode mandar o pix. Obrigada!", "Pode confirmar sim"]) {
+    assert.equal(isClearConfirmation(text), true, text);
+  }
+});

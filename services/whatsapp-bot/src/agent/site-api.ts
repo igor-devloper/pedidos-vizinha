@@ -37,7 +37,8 @@ export type ScheduleResult = {
 export type OrderRequestResult = Awaited<ReturnType<typeof requestWhatsappOrder>>;
 
 export type SiteApi = {
-  storeInfo(): Promise<StoreInfo>;
+  /** `fresh` ignora o cache: use quando o estoque precisa ser o deste instante. */
+  storeInfo(fresh?: boolean): Promise<StoreInfo>;
   checkSchedule(scheduledAtIso: string, productIds: string[]): Promise<ScheduleResult>;
   requestOrder(draftId: string, preview: boolean): Promise<OrderRequestResult>;
 };
@@ -62,9 +63,9 @@ let storeInfoCache: { at: number; value: StoreInfo } | null = null;
 
 export function createSiteApi(): SiteApi {
   return {
-    async storeInfo() {
+    async storeInfo(fresh = false) {
       // Cache curto: o cliente costuma perguntar horário várias vezes seguidas.
-      if (storeInfoCache && Date.now() - storeInfoCache.at < 30_000) return storeInfoCache.value;
+      if (!fresh && storeInfoCache && Date.now() - storeInfoCache.at < 30_000) return storeInfoCache.value;
       const value = await internalFetch<StoreInfo>("/api/internal/store-info");
       storeInfoCache = { at: Date.now(), value };
       return value;

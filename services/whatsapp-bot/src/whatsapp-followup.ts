@@ -1,11 +1,11 @@
-import type { AgentProduct } from "./agent/cart.js";
+import { applyStock, type AgentProduct } from "./agent/cart.js";
 import { createSiteApi } from "./agent/site-api.js";
 import { config } from "./config.js";
 import { logMessage } from "./conversation-repository.js";
 import { instanceManager } from "./instance-manager.js";
 import { logger } from "./logger.js";
 import { claimReminder, hasNewerCustomerMessage, listIdleConversations, releaseReminder } from "./order-reminder-repository.js";
-import { decideReminder, SOON_AFTER_MINUTES } from "./order-reminders.js";
+import { decideReminder, decideStockNotice } from "./order-reminders.js";
 import { listActiveProducts } from "./product-repository.js";
 import { claimDueWhatsappOffers, patchDraft } from "./whatsapp-draft-repository.js";
 
@@ -25,22 +25,28 @@ export async function processDueWhatsappOffers() {
 }
 
 const site = createSiteApi();
+/** Antes disso o cliente ainda está digitando. */
+const STOCK_NOTICE_AFTER_MINUTES = 1;
 
-/** Lembra quem parou no meio do pedido ou ainda não pagou. `send` é trocável para testar sem WhatsApp. */
+/**
+ * Lembra quem parou no meio do pedido ou ainda não pagou, e avisa na hora quem viu o resumo e perdeu o salgado
+ * para outro cliente. `send` é trocável para testar sem WhatsApp.
+ */
 export async function processOrderReminders(
   send: (instanceId: string, remoteJid: string, text: string) => Promise<unknown> = (instanceId, remoteJid, text) =>
     instanceManager.sendText(instanceId, remoteJid, text),
   now = new Date(),
 ) {
-  const conversations = await listIdleConversations(SOON_AFTER_MINUTES, (orderId) => `${config.appUrl}/checkout/order/${encodeURIComponent(orderId)}`);
+  const conversations = await listIdleConversations(STOCK_NOTICE_AFTER_MINUTES, (orderId) => `${config.appUrl}/checkout/order/${encodeURIComponent(orderId)}`);
   if (conversations.length === 0) return 0;
   // Sem a agenda do site não manda nada: um lembrete com data errada é pior que nenhum.
-  const [info, products] = await Promise.all([site.storeInfo(), listActiveProducts() as Promise<AgentProduct[]>]);
+  const [info, catalog] = await Promise.all([site.storeInfo(true), listActiveProducts() as Promise<AgentProduct[]>]);
+  const products = applyStock(catalog, info.estoque);
 
   let count = 0;
   for (const conversation of conversations) {
     const { draft, instanceId, remoteJid } = conversation;
-    const reminder = decideReminder(conversation, products, info, now);
+    const reminder = decideStockNotice(conversation, products, now) ?? decideReminder(conversation, products, info, now);
     if (!reminder) continue;
     const lastIn = conversation.messages.filter((message) => message.kind === "in").at(-1)!.createdAt;
     if (await hasNewerCustomerMessage(draft.id, lastIn)) continue;
@@ -52,8 +58,10 @@ export async function processOrderReminders(
         await send(instanceId, remoteJid, text);
         delivered = true;
       }
+      // O resumo antigo não vale mais: um "sim" agora precisa de resumo novo.
+      if (reminder.kind === "estoque") await patchDraft(draft.id, { stage: "COLLECTING", summarySentAt: null });
       if (reminder.clearSchedule) await patchDraft(draft.id, { scheduledAt: null, stage: "COLLECTING", summarySentAt: null });
-      await logMessage(instanceId, remoteJid, "event", `Lembrete ${reminder.step} enviado (${reminder.kind})`);
+      await logMessage(instanceId, remoteJid, "event", reminder.kind === "estoque" ? "Aviso de estoque enviado" : `Lembrete ${reminder.step} enviado (${reminder.kind})`);
       count += 1;
     } catch (error) {
       logger.error({ error, draftId: draft.id }, "Failed to send an order reminder");
@@ -82,5 +90,5 @@ async function runReminders() {
 export function startWhatsappFollowupWorker() {
   void processDueWhatsappOffers();
   setInterval(() => void processDueWhatsappOffers(), 30_000).unref();
-  setInterval(() => void runReminders(), 120_000).unref();
+  setInterval(() => void runReminders(), 60_000).unref();
 }

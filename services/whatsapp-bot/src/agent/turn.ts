@@ -22,6 +22,7 @@ import {
   needsMenuAfterReply,
 } from "./guard.js";
 import { applyStock, type AgentProduct } from "./cart.js";
+import { stockShortage, stockShortageMessage } from "./stock-notice.js";
 import { calendarLines, calendarNotice, calendarReply, contradictionNotice, dayStatus, findCalendarContradictions, mentionedDates, type DayStatus } from "./calendar.js";
 import { nameFromProfile } from "./customer-name.js";
 import { createGeminiModel } from "./gemini-model.js";
@@ -31,7 +32,7 @@ import { deliveryFeesFrom, LOCAL_DELIVERY_FEES } from "./delivery-area.js";
 import { buildFacts, deniesDelivery, findInventedClaims, findUnknownStreets, mentionedDeliveryArea, sanitizeReply } from "./facts.js";
 import { extractPayment } from "./payment-parse.js";
 import { isRepeatingItself } from "./repetition.js";
-import { describeDraft, missingFields, type DraftState } from "./state.js";
+import { describeDraft, missingFields, parseLines, type DraftState } from "./state.js";
 import { buildMenuMessage, executeTool, isClearConfirmation, type ToolDeps } from "./tools.js";
 
 const FALLBACK_REPLY = "Só um instante, a Vizinha já te responde por aqui. 🙏";
@@ -218,6 +219,17 @@ export async function handleAgentTurn(
     }
     if (result.tentarNovamente) {
       await send("Tive um probleminha técnico para gerar o pagamento, mas seu pedido está salvo. Me diga *tente novamente* que eu tento de novo. 🙏");
+      return;
+    }
+    // Outro cliente fechou antes e levou o que faltava: o aviso é do código, com o que ainda tem.
+    const freshStock = await site.storeInfo(true).then((info) => info.estoque, () => null);
+    products = applyStock((await listActiveProducts()) as AgentProduct[], freshStock);
+    deps.products = products;
+    const lines = parseLines(draft);
+    const shortage = stockShortage(products, lines);
+    if (shortage.length) {
+      await deps.patchDraft({ stage: "COLLECTING", summarySentAt: null });
+      await send(stockShortageMessage(shortage, products, lines, draft.customerName));
       return;
     }
     history.at(-1)?.parts.push({ text: `[Sistema] Não foi possível criar o pedido: ${String(result.erro)}. Explique ao cliente e ajuste o necessário.` });
