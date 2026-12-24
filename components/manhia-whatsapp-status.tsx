@@ -9,17 +9,17 @@ import { cn } from "@/lib/utils";
 type Instance = { id: string; name: string; status: string };
 
 const STATUS_UI: Record<string, { label: string; hint: string; className: string }> = {
-  connected: { label: "WhatsApp conectado", hint: "O bot está atendendo.", className: "border-emerald-700 bg-open-soft text-open" },
-  connecting: { label: "WhatsApp conectando…", hint: "Aguarde um instante.", className: "border-sky-700 bg-sky-50 text-sky-950" },
-  reconnecting: { label: "WhatsApp reconectando…", hint: "A conexão caiu e está voltando sozinha.", className: "border-sky-700 bg-sky-50 text-sky-950" },
-  standby: { label: "WhatsApp em espera", hint: "Outra cópia do bot está ativa (normal durante um deploy).", className: "border-sky-700 bg-sky-50 text-sky-950" },
-  qr: { label: "WhatsApp precisa ler o QR", hint: "Abra o painel do bot e leia o QR com o celular.", className: "border-amber-700 bg-notice/40 text-notice-ink" },
-  disconnected: { label: "WhatsApp desconectado", hint: "Abra o painel do bot para conectar de novo.", className: "border-red-700 bg-closed-soft text-closed" },
-  idle: { label: "WhatsApp parado", hint: "O bot está desligado. Abra o painel do bot para iniciar.", className: "border-slate-600 bg-brand-soft text-ink" },
-  error: { label: "WhatsApp com erro", hint: "Abra o painel do bot para ver o que houve.", className: "border-red-700 bg-closed-soft text-closed" },
+  connected: { label: "WhatsApp conectado", hint: "O bot está atendendo.", className: "bg-open-soft text-open" },
+  connecting: { label: "WhatsApp conectando…", hint: "Aguarde um instante.", className: "bg-sky-50 text-sky-950" },
+  reconnecting: { label: "WhatsApp reconectando…", hint: "A conexão caiu e está voltando sozinha.", className: "bg-sky-50 text-sky-950" },
+  standby: { label: "WhatsApp em espera", hint: "Outra cópia do bot está ativa (normal durante um deploy).", className: "bg-sky-50 text-sky-950" },
+  qr: { label: "WhatsApp precisa ler o QR", hint: "Abra o painel do bot e leia o QR com o celular.", className: "bg-notice/40 text-notice-ink" },
+  disconnected: { label: "WhatsApp desconectado", hint: "Abra o painel do bot para conectar de novo.", className: "bg-closed-soft text-closed" },
+  idle: { label: "WhatsApp parado", hint: "O bot está desligado. Abra o painel do bot para iniciar.", className: "bg-brand-soft text-ink" },
+  error: { label: "WhatsApp com erro", hint: "Abra o painel do bot para ver o que houve.", className: "bg-closed-soft text-closed" },
 };
 
-/** Resumo do WhatsApp na tela de pedidos, com atalho para controlar o bot e as conversas. */
+/** Resumo do WhatsApp no início do painel, com atalho para controlar o bot e as conversas. */
 export function ManhiaWhatsappStatus() {
   const [instances, setInstances] = useState<Instance[] | null>(null);
   const [failed, setFailed] = useState(false);
@@ -47,27 +47,27 @@ export function ManhiaWhatsappStatus() {
 
   const main = instances?.find((item) => item.status === "connected") ?? instances?.[0];
   const ui = failed
-    ? { label: "Não consegui ver o WhatsApp", hint: "Confira se o serviço do bot está no ar.", className: "border-red-700 bg-closed-soft text-closed" }
+    ? { label: "Não consegui ver o WhatsApp", hint: "Confira se o serviço do bot está no ar.", className: "bg-closed-soft text-closed" }
     : main
-      ? (STATUS_UI[main.status] ?? { label: `WhatsApp: ${main.status}`, hint: "", className: "border-slate-600 bg-brand-soft text-ink" })
+      ? (STATUS_UI[main.status] ?? { label: `WhatsApp: ${main.status}`, hint: "", className: "bg-brand-soft text-ink" })
       : instances
-        ? { label: "Nenhum WhatsApp cadastrado", hint: "Cadastre um número no painel do bot.", className: "border-slate-600 bg-brand-soft text-ink" }
-        : { label: "Verificando o WhatsApp…", hint: "", className: "border-slate-600 bg-brand-soft text-ink" };
+        ? { label: "Nenhum WhatsApp cadastrado", hint: "Cadastre um número no painel do bot.", className: "bg-brand-soft text-ink" }
+        : { label: "Verificando o WhatsApp…", hint: "", className: "bg-brand-soft text-ink" };
 
   return (
-    <div className={cn("flex flex-col gap-3 rounded-3xl border-2 p-4 sm:flex-row sm:items-center sm:justify-between", ui.className)}>
-      <div className="flex items-start gap-3">
-        <MessageCircle className="mt-1 h-6 w-6 shrink-0" aria-hidden="true" />
+    <div className={cn("flex flex-wrap items-center justify-between gap-x-6 gap-y-1 rounded-xl px-4 py-2", ui.className)}>
+      <div className="flex items-center gap-3">
+        <MessageCircle className="size-5 shrink-0" aria-hidden="true" />
         <div>
-          <p className="text-xl font-extrabold">{ui.label}</p>
-          {ui.hint ? <p className="text-base">{ui.hint}</p> : null}
+          <p className="text-sm font-bold">{ui.label}</p>
+          {ui.hint ? <p className="text-sm">{ui.hint}</p> : null}
         </div>
       </div>
       <Link
         href="/manhia/bot"
-        className="inline-flex min-h-12 items-center justify-center rounded-full border-2 border-current bg-white px-5 text-base font-extrabold hover:bg-cream"
+        className="inline-flex min-h-11 items-center text-sm font-bold underline-offset-4 hover:underline md:min-h-9"
       >
-        Controlar o bot e as conversas
+        Abrir conversas
       </Link>
     </div>
   );

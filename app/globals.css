@@ -423,3 +423,54 @@
     conic-gradient(#4a2326 25%, transparent 0 50%, #4a2326 0 75%, transparent 0);
   background-size: 22px 22px;
 }
+
+/* ============================================================
+   Painel /manhia: ferramenta de trabalho, mais densa que o site, sempre com as cores da marca
+   (não segue o tema sazonal escolhido para o site). Textos passam de 4,5:1.
+   ============================================================ */
+:root:has(.painel) {
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.45;
+  --text-sm: 0.9rem;
+  --text-sm--line-height: 1.5;
+  --vz-brand: #8a0f78;
+  --vz-brand-dark: #6b0f5c;
+  --vz-brand-soft: #fbeaf8;
+  --vz-brand-line: #d9a9d0;
+  --vz-cream: #faf6f9;
+  --vz-ink: #2b0a26;
+  --vz-ink-muted: #654a60;
+  --background: #faf6f9;
+  --foreground: #2b0a26;
+  --primary: #8a0f78;
+  --ring: #8a0f78;
+  --border: #eadde7;
+  --input: #cdb2c7;
+  --muted: #f4edf2;
+  --muted-foreground: #654a60;
+  --secondary: #f4edf2;
+  --secondary-foreground: #2b0a26;
+  --accent: #fbeaf8;
+  --accent-foreground: #6b0f5c;
+  --destructive: #b3161b;
+  --sidebar: #430a3a;
+  --sidebar-foreground: #f3dcee;
+  --sidebar-primary: #ffffff;
+  --sidebar-primary-foreground: #6b0f5c;
+  --sidebar-accent: #651758;
+  --sidebar-accent-foreground: #ffffff;
+  --sidebar-border: #651758;
+  --sidebar-ring: #ffffff;
+}
+html:has(.painel) {
+  font-size: 100%;
+}
+body:has(.painel) {
+  background: var(--background);
+}
+@media print {
+  .painel [data-slot="sidebar"],
+  .painel .painel-topo {
+    display: none !important;
+  }
+}

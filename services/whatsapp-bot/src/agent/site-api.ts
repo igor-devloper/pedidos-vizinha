@@ -12,6 +12,8 @@ export type StoreInfo = {
   weeklyHours: string[];
   /** Datas com horário diferente (ou fechadas) cadastradas no painel. */
   specialDates?: string[];
+  /** As mesmas datas, dia a dia (AAAA-MM-DD). Ausente em versões antigas do site. */
+  specialDays?: Array<{ date: string; open: boolean; openHour: number | null; closeHour: number | null; note: string | null }>;
   minimumLeadHours: number;
   slotMinutes: number;
   earliestOrderTime: string | null;

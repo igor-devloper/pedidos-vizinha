@@ -18,7 +18,7 @@ export type StoreHours = {
 export async function getStoreHours(): Promise<StoreHours | null> {
   try {
     const info = await site.storeInfo();
-    return { openNow: info.openNow, summary: summarizeWeekly(info.weekly) };
+    return { openNow: info.openNow, summary: [summarizeWeekly(info.weekly), ...(info.specialDates ?? [])].join("; ") };
   } catch (error) {
     logger.warn({ error }, "Could not load store hours from the site");
     return null;

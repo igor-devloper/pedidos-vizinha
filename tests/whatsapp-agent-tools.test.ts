@@ -155,7 +155,7 @@ test("segunda de manhã: fechado, sugere terça", async () => {
   const h = harness();
   const result = await h.run("verificar_data_hora", { dia_da_semana: "segunda", periodo: "manha" });
   assert.equal(result.ok, false);
-  assert.match(String(result.erro), /Não atendemos/);
+  assert.match(String(result.erro), /não abrimos nesse dia da semana/);
   assert.match((result.sugestoes as string[])[0], /terça-feira, 20\/10\/2026, das 10h às 17h/);
 });
 
@@ -314,7 +314,7 @@ test("hoje, com a loja fechada pelo painel, é recusado e as sugestões começam
   const h = harness(SABADO_FECHADO_HOJE);
   const today = await h.run("verificar_data_hora", { dia_relativo: "hoje", hora: "15h" });
   assert.equal(today.ok, false);
-  assert.match(String(today.erro), /Hoje não estamos recebendo/);
+  assert.match(String(today.erro), /não estamos recebendo encomendas para hoje/);
   assert.doesNotMatch((today.sugestoes as string[]).join(" "), /\(17\/10\)/);
 });
 

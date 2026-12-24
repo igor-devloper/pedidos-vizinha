@@ -1,5 +1,12 @@
+import type { AgentProduct } from "./agent/cart.js";
+import { createSiteApi } from "./agent/site-api.js";
+import { config } from "./config.js";
+import { logMessage } from "./conversation-repository.js";
 import { instanceManager } from "./instance-manager.js";
 import { logger } from "./logger.js";
+import { claimReminder, hasNewerCustomerMessage, listIdleConversations, releaseReminder } from "./order-reminder-repository.js";
+import { decideReminder, FIRST_AFTER_MINUTES } from "./order-reminders.js";
+import { listActiveProducts } from "./product-repository.js";
 import { claimDueWhatsappOffers, patchDraft } from "./whatsapp-draft-repository.js";
 
 const OFFER = "Oi 😊 Vi que o pedido ainda não apareceu por aqui. Se você teve dificuldade no site, não tem problema: eu posso montar sua encomenda por aqui mesmo. Quer fazer pelo WhatsApp?";
@@ -17,8 +24,63 @@ export async function processDueWhatsappOffers() {
   }
 }
 
+const site = createSiteApi();
+
+/** Lembra quem parou no meio do pedido ou ainda não pagou. `send` é trocável para testar sem WhatsApp. */
+export async function processOrderReminders(
+  send: (instanceId: string, remoteJid: string, text: string) => Promise<unknown> = (instanceId, remoteJid, text) =>
+    instanceManager.sendText(instanceId, remoteJid, text),
+  now = new Date(),
+) {
+  const conversations = await listIdleConversations(FIRST_AFTER_MINUTES, (orderId) => `${config.appUrl}/checkout/order/${encodeURIComponent(orderId)}`);
+  if (conversations.length === 0) return 0;
+  // Sem a agenda do site não manda nada: um lembrete com data errada é pior que nenhum.
+  const [info, products] = await Promise.all([site.storeInfo(), listActiveProducts() as Promise<AgentProduct[]>]);
+
+  let count = 0;
+  for (const conversation of conversations) {
+    const { draft, instanceId, remoteJid } = conversation;
+    const reminder = decideReminder(conversation, products, info, now);
+    if (!reminder) continue;
+    const lastIn = conversation.messages.filter((message) => message.kind === "in").at(-1)!.createdAt;
+    if (await hasNewerCustomerMessage(draft.id, lastIn)) continue;
+    if (!(await claimReminder(draft.id, reminder))) continue;
+
+    let delivered = false;
+    try {
+      for (const text of reminder.texts) {
+        await send(instanceId, remoteJid, text);
+        delivered = true;
+      }
+      if (reminder.clearSchedule) await patchDraft(draft.id, { scheduledAt: null, stage: "COLLECTING", summarySentAt: null });
+      await logMessage(instanceId, remoteJid, "event", `Lembrete ${reminder.step} enviado (${reminder.kind})`);
+      count += 1;
+    } catch (error) {
+      logger.error({ error, draftId: draft.id }, "Failed to send an order reminder");
+      // Nada saiu (WhatsApp desconectado): solta para tentar de novo depois.
+      if (!delivered) await releaseReminder(draft.id, reminder);
+    }
+  }
+  return count;
+}
+
+let remindersRunning = false;
+
+async function runReminders() {
+  if (!config.orderReminders || remindersRunning) return;
+  remindersRunning = true;
+  try {
+    const count = await processOrderReminders();
+    if (count) logger.info({ count }, "Order reminders sent");
+  } catch (error) {
+    logger.error({ error }, "Order reminders round failed");
+  } finally {
+    remindersRunning = false;
+  }
+}
+
 export function startWhatsappFollowupWorker() {
   void processDueWhatsappOffers();
-  const timer = setInterval(() => void processDueWhatsappOffers(), 30_000);
-  timer.unref();
+  setInterval(() => void processDueWhatsappOffers(), 30_000).unref();
+  setInterval(() => void runReminders(), 120_000).unref();
 }

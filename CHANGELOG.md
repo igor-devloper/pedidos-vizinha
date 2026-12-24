@@ -1,5 +1,36 @@
 # Changelog
 
+## 2026-12-24 - WhatsApp com agenda única, lembretes e segunda metade paga
+
+- **Datas do bot**: a data especial vale sempre mais que o horário da semana, com ou sem hora na pergunta. A agenda real vai junto de cada
+  mensagem que cita um dia, e uma resposta que contradiz a agenda é barrada antes de sair (`services/whatsapp-bot/src/agent/calendar.ts`).
+- **Pedido mais fácil**: nome vem do perfil do WhatsApp, telefone e e-mail não são perguntados, o que falta é pedido de uma vez
+  e o resumo sai sozinho quando o pedido fica completo.
+- **Lembretes** (`src/order-reminders.ts`): quem parou no meio do pedido ou não pagou é lembrado após 30 minutos e mais uma vez 4 horas depois,
+  só das 8h às 20h. Não vai para quem desistiu, mandou comprovante ou está falando com a Vizinha. `ORDER_REMINDERS=off` desliga.
+  Tabela `wa_order_reminder`: o próprio bot cria ao iniciar.
+- **Segunda metade paga** (Pix direto, dinheiro): botão no detalhe e no menu do pedido, com desfazer. Marcado, o aviso de pronto não cobra mais.
+- Em 24/12/2026, os 37 pedidos entregues com valor em aberto foram marcados como pagos no banco (backup em `backups/`). A provisão deles não mudou.
+- **Para publicar**: primeiro o site, depois o bot no Railway.
+
+## 2026-12-23 - Painel novo, nomes padronizados, produção por horário e rota do motoboy
+
+- **Painel refeito** com menu lateral (shadcn): Início, Pedidos, Produção, Entregas, Produtos, Salgados, Cupons, Análise, Mensagens,
+  WhatsApp e bot, Configurações. Código em `components/painel`, regras em `lib/painel`, páginas em `app/manhia/(painel)`.
+- **Configurações em um lugar só**: loja aberta, antecedência, horário da semana, datas especiais, motoboy, tema, destaque e som.
+- **Pedidos**: quadro que cabe no celular, detalhe com todos os sabores, etapa muda na hora (arrastando, pelo botão ou no detalhe) e com
+  "Desfazer". O aviso de pronto sai 8 segundos depois e não sai se a etapa for desfeita.
+- **Catálogo de salgados** (tabela `Sabor`): um nome oficial e os apelidos que contam como ele. Vale para pedidos, produção, site e bot.
+- **Produção** por dia, com o total de cada salgado e a quantidade em cada horário.
+- **Entregas**: manda todas as entregas pagas do dia para o WhatsApp do motoboy (`POST /api/manhia/entregas`, tabela `RotaMotoboy`).
+- **Excluir produto** apaga de verdade; os pedidos continuam com nome, preço e sabores (`productId`/`produtoId` agora aceitam nulo).
+- Cento de salgados: a partir de 50, 2 tipos no meio cento e 4 no cento. No site, botões "Meio cento", "1 cento" e "2 centos".
+- **Fotos reais de 10 salgados** na página inicial (`public/fotos`). Faltam empada de queijo, pastel de forno de queijo e pão delícia.
+- **Para publicar, nesta ordem**: 1) atualizar o banco (feito em 23/12/2026), 2) publicar o código,
+  3) `npx tsx scripts/padronizar-dados.ts` (mostra) e `--aplicar` (grava, com backup em `backups/`).
+- O banco de produção não tem histórico de migrações (`_prisma_migrations`): **não rode `migrate deploy`**, ele tentaria refazer tudo.
+  Aplique só o arquivo novo com `npx prisma db execute --schema prisma/schema.prisma --file <migration.sql>`.
+
 ## 2026-12-10 - Grade de sabores, datas especiais, teclado no celular e bot sem invenção
 
 - **Aba "Hoje" no painel** (primeira aba): botão grande de receber/pausar pedidos, horário de hoje (mudar só hoje ou fechar hoje)

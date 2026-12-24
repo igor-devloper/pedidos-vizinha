@@ -62,6 +62,30 @@ model Produto {
   orderItems  OrderItem[]
 }
 
+/// Catálogo único de salgados: um nome oficial e os apelidos que contam como ele (lib/sabores-catalogo.ts).
+model Sabor {
+  id        String   @id @default(cuid())
+  nome      String   @unique
+  /// FRITO ou FORNO
+  preparo   String   @default("FRITO")
+  apelidos  String[] @default([])
+  ordem     Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+/// Cada vez que a lista de entregas de um dia foi mandada para um motoboy.
+model RotaMotoboy {
+  id        String   @id @default(cuid())
+  /// "AAAA-MM-DD"
+  dia       String
+  telefone  String
+  orderIds  String[]
+  createdAt DateTime @default(now())
+
+  @@index([dia, createdAt])
+}
+
 model ProductType {
   id             String   @id @default(cuid())
   name           String   @unique
@@ -96,7 +120,7 @@ model CartItem {
   cartId    String
   cart      Cart    @relation(fields: [cartId], references: [id], onDelete: Cascade)
   productId String
-  product   Produto @relation(fields: [productId], references: [id], onDelete: Restrict)
+  product   Produto @relation(fields: [productId], references: [id], onDelete: Cascade)
 
   @@unique([cartId, productId])
 }
@@ -213,8 +237,9 @@ model OrderItem {
 
   orderId   String
   order     Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  productId String
-  product   Produto @relation(fields: [productId], references: [id], onDelete: Restrict)
+  /// Vazio quando o produto foi excluído: nome, tipo e preço continuam gravados no próprio item.
+  productId String?
+  product   Produto? @relation(fields: [productId], references: [id], onDelete: SetNull)
 }
 
 /// Historico imutavel dos eventos relevantes de pedidos.
@@ -366,8 +391,9 @@ model Pedido {
   provisionAmount           Decimal         @default(0) @db.Decimal(10, 2)
   provisionTransferredAt    DateTime?
 
-  produtoId   String
-  produto     Produto        @relation(fields: [produtoId], references: [id], onDelete: Restrict)
+  /// Vazio quando o produto foi excluído: vale o produtoNomeSnapshot.
+  produtoId   String?
+  produto     Produto?       @relation(fields: [produtoId], references: [id], onDelete: SetNull)
   cupomId     String?
   cupom       CupomDesconto? @relation(fields: [cupomId], references: [id], onDelete: SetNull)
   itens       PedidoItem[]
@@ -586,4 +612,16 @@ model WaInboundSeen {
 
   @@id([instanceId, messageId])
   @@map("wa_inbound_seen")
+}
+
+/// Lembretes enviados pelo bot a quem parou no meio do pedido (evita mandar duas vezes).
+model WaOrderReminder {
+  draftId String   @map("draft_id")
+  anchor  String
+  step    Int
+  kind    String
+  sentAt  DateTime @default(now()) @map("sent_at") @db.Timestamptz(6)
+
+  @@id([draftId, anchor, step])
+  @@map("wa_order_reminder")
 }

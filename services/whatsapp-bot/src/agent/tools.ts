@@ -9,21 +9,19 @@ import {
   type AgentProduct,
   type SetLineArgs,
 } from "./cart.js";
+import { calendarLines, dayStatus, describeOpenDays, hasCalendar, nextOpenDays, todayOf } from "./calendar.js";
 import {
   addDays,
   describeLocalDate,
-  localParts,
   parseTime,
   PERIOD_WINDOWS,
   resolveDate,
   toInstant,
-  weekdayOf,
-  type LocalDate,
 } from "./dates.js";
 import { filterAvailableFlavors } from "../flavor-availability.js";
 import { checkDeliveryArea, deliveryFeesFrom, LOCAL_DELIVERY_FEES } from "./delivery-area.js";
 import { stripAccents } from "./name-matching.js";
-import type { SiteApi, StoreInfo } from "./site-api.js";
+import type { SiteApi } from "./site-api.js";
 import { describeDraft, formatScheduledAt, missingFields, parseLines, type DraftState } from "./state.js";
 
 // Ferramentas do agente. O modelo só altera o pedido por aqui, e cada ferramenta valida em código.
@@ -79,17 +77,6 @@ const HESITATION = /\b(mas|porem|so que|trocar|troca|mudar|muda|mude|alterar|alt
 export function isClearConfirmation(message: string) {
   const cleaned = norm(message).replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim();
   return AFFIRMATIVE.test(cleaned) && !HESITATION.test(cleaned);
-}
-
-/** Próximos dias de funcionamento a partir do dia pedido (que está fechado). */
-function openDaysAfter(date: LocalDate, weekly: StoreInfo["weekly"], count = 3) {
-  const days: string[] = [];
-  for (let offset = 1; offset <= 14 && days.length < count; offset += 1) {
-    const candidate = addDays(date, offset);
-    const entry = weekly.find((day) => day.weekday === weekdayOf(candidate));
-    if (entry?.open) days.push(`${describeLocalDate(candidate)}, das ${entry.openHour}h às ${entry.closeHour}h`);
-  }
-  return days;
 }
 
 export function buildMenuMessage(products: AgentProduct[], business: ToolDeps["business"]) {
@@ -355,13 +342,14 @@ async function viewHours(deps: ToolDeps): Promise<ToolResult> {
     ok: true,
     abertoAgora: info.openNow,
     lojaFechadaPeloPainel: info.closedByOwner,
-    horarioDeHoje: info.todayHours,
-    horariosDaSemana: info.weeklyHours,
+    horarioDeHoje: info.closedByOwner ? "fechado hoje" : info.todayHours,
+    agendaDosProximosDias: calendarLines(info, deps.now()),
+    horariosDeUmaSemanaNormal: info.weeklyHours,
     datasEspeciais: info.specialDates?.length ? info.specialDates : undefined,
     antecedenciaMinimaHoras: info.minimumLeadHours,
     proximosDiasDisponiveis: info.nextOpenDays,
     observacao:
-      "Só existe horário especial, feriado ou dia diferente se estiver em datasEspeciais; fora isso vale horariosDaSemana. Não invente. A lista de próximos dias é só uma SUGESTÃO e é parcial: qualquer dia de funcionamento mais adiante também está disponível. Para saber se uma data específica está disponível, use verificar_data_hora; nunca diga que uma data está indisponível sem consultar.",
+      "Para uma data, vale agendaDosProximosDias (já inclui as datas especiais); horariosDeUmaSemanaNormal só vale para dias que não estão na agenda nem em datasEspeciais. Não invente feriado nem horário especial. A lista de próximos dias é parcial: dias mais adiante também podem estar disponíveis; confira com verificar_data_hora.",
     aceitaEncomendaParaOutroDia: info.acceptsOrdersForFutureDates,
     enderecoDeRetirada: [deps.business.pickupAddress, deps.business.pickupReference].filter(Boolean).join(" — "),
   };
@@ -460,56 +448,59 @@ async function checkDateTime(args: Record<string, unknown>, deps: ToolDeps): Pro
   const info = await deps.api.storeInfo();
   let date = resolved.date;
   let nota: string | undefined;
+  let day = dayStatus(info, date, now);
 
-  // Hoje não dá mais para encomendar (loja fechada pelo painel, ou já passou do horário de fechar)?
-  const today = localParts(now);
-  const isToday = date.year === today.year && date.month === today.month && date.day === today.day;
-  if (isToday) {
-    const todayEntry = info.weekly.find((entry) => entry.weekday === weekdayOf(date));
-    const closedForToday =
-      info.closedByOwner || !todayEntry?.open || (todayEntry.closeHour !== null && today.hour >= todayEntry.closeHour);
-    if (closedForToday) {
-      if (text(args.dia_da_semana)) {
-        // "sábado" dito num sábado em que hoje não vale = o próximo sábado
-        date = addDays(date, 7);
-        nota = `Hoje não dá para encomendar; considerei o próximo dia (${describeLocalDate(date)}).`;
-      } else {
-        return {
-          ok: false,
-          erro: info.closedByOwner ? "Hoje não estamos recebendo encomendas." : "Hoje a loja já fechou.",
-          sugestoes: info.nextOpenDays,
-        };
-      }
-    }
+  // "Sábado" dito num sábado em que hoje não vale = o próximo sábado.
+  if (!day.open && text(args.dia_da_semana) && describeLocalDate(date) === describeLocalDate(todayOf(now))) {
+    date = addDays(date, 7);
+    day = dayStatus(info, date, now);
+    nota = `Hoje não dá para encomendar; considerei o próximo dia (${describeLocalDate(date)}).`;
   }
 
-  const weekday = weekdayOf(date);
-  const day = info.weekly.find((entry) => entry.weekday === weekday);
   const label = describeLocalDate(date);
-
-  if (!day?.open || day.openHour === null || day.closeHour === null) {
+  // Um dia que acabou de passar vira "ano que vem": quase sempre é engano, não uma encomenda para daqui a 11 meses.
+  if (toInstant(date, { hour: 12, minute: 0 }).getTime() - now.getTime() > 300 * 86_400_000) {
     return {
       ok: false,
-      erro: `Não atendemos nesse dia (${label}).`,
-      sugestoes: openDaysAfter(date, info.weekly),
+      erro: `Esse dia já passou. Hoje é ${describeLocalDate(todayOf(now))}. Confirme a data com o cliente.`,
+      sugestoes: describeOpenDays(nextOpenDays(info, now)),
     };
   }
 
+  // A data especial do painel vale antes do dia da semana, com ou sem horário informado.
+  if (!day.open) {
+    return {
+      ok: false,
+      diaDisponivel: false,
+      erro: `Não dá para ${day.label}: ${day.reason}.`,
+      sugestoes: describeOpenDays(nextOpenDays(info, now, date)),
+      instrucao: "Diga isso com gentileza e ofereça as datas sugeridas. NÃO diga que esse dia está disponível nem pergunte horário para ele.",
+    };
+  }
+
+  const closeHour = day.closeHour!;
   const period = PERIOD_WINDOWS[norm(text(args.periodo))];
-  const from = Math.max(day.openHour, period?.from ?? 0);
-  const to = Math.min(day.closeHour, period?.to ?? 24);
+  // Hoje, com a tarde já correndo, a janela começa no primeiro horário ainda possível.
+  const firstHour = Number(day.from!.split(/[h:]/)[0]);
+  const from = Math.max(firstHour, period?.from ?? 0);
+  const to = Math.min(closeHour, period?.to ?? 24);
 
   if (!text(args.hora)) {
     if (from > to) {
-      return { ok: false, erro: `Nesse período não atendemos em ${label}.`, sugestoes: [`Horário do dia: das ${day.openHour}h às ${day.closeHour}h`] };
+      return { ok: false, erro: `Nesse período não atendemos em ${label}.`, sugestoes: [`Horário do dia: das ${day.from} às ${day.to}`] };
+    }
+    // Site antigo, sem as datas especiais dia a dia: confirma com ele antes de dizer que o dia está aberto.
+    if (!hasCalendar(info)) {
+      const probe = await deps.api.checkSchedule(toInstant(date, { hour: closeHour, minute: 0 }).toISOString(), []);
+      if (!probe.ok) return { ok: false, erro: probe.reason || "Data indisponível.", sugestoes: probe.suggestions ?? [] };
     }
     return {
       ok: true,
       precisaDoHorario: true,
       data: label,
       ...(nota ? { observacao: nota } : {}),
-      janelaDisponivel: `das ${from}h às ${to}h`,
-      instrucao: `Pergunte o horário exato dentro da janela (intervalos de ${info.slotMinutes} minutos). Antecedência mínima: ${info.minimumLeadHours}h.`,
+      janelaDisponivel: `das ${from > firstHour ? `${from}h` : day.from} às ${to}h`,
+      instrucao: `Pergunte o horário exato dentro da janela (intervalos de ${info.slotMinutes} minutos).`,
     };
   }
 
@@ -557,6 +548,13 @@ async function setPayment(args: Record<string, unknown>, deps: ToolDeps): Promis
       return { ok: false, erro: "Aceitamos Pix, cartão de crédito e cartão de débito. Não aceitamos dinheiro nem pagamento na entrega." };
     }
     patch.paymentMethod = method;
+  }
+
+  // Produto que só aceita pagamento integral: não há o que perguntar.
+  const current = deps.getDraft();
+  if (patch.paymentMethod && !patch.paymentPercentage && !current.paymentPercentage) {
+    const ids = parseLines(current).map((line) => line.productId);
+    if (deps.products.some((product) => ids.includes(product.id) && !product.permitePagamentoParcial)) patch.paymentPercentage = 100;
   }
 
   if (Object.keys(patch).length === 0) return { ok: false, erro: "Informe o percentual (50 ou 100) e/ou a forma de pagamento." };
@@ -663,6 +661,18 @@ async function finalizeOrder(deps: ToolDeps): Promise<ToolResult> {
 
 /** Executa uma ferramenta pelo nome. Nunca lança: erros viram { ok: false } para o agente reformular. */
 export async function executeTool(name: string, args: Record<string, unknown>, deps: ToolDeps): Promise<ToolResult> {
+  const result = await runTool(name, args, deps);
+  const missing = result.faltaPreencher;
+  if (result.ok !== true || !Array.isArray(missing)) return result;
+  return {
+    ...result,
+    proximoPasso: missing.length
+      ? "Peça em UMA mensagem só tudo o que está em faltaPreencher."
+      : "Pedido completo: chame ver_resumo agora, sem perguntar mais nada.",
+  };
+}
+
+async function runTool(name: string, args: Record<string, unknown>, deps: ToolDeps): Promise<ToolResult> {
   try {
     switch (name) {
       case "enviar_cardapio": {

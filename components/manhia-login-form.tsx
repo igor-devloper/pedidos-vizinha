@@ -55,9 +55,9 @@ export function ManhiaLoginForm({ isConfigured }: { isConfigured: boolean }) {
   return (
     <div className="px-4 py-8 sm:px-6 lg:px-8">
       <div className="mx-auto max-w-md">
-        <Card className="border-2 border-[#c25bb4] bg-white shadow-xl">
+        <Card className="border bg-white shadow-xl">
           <CardHeader className="space-y-2">
-            <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-pink-100 text-brand">
+            <div className="flex h-14 w-14 items-center justify-center rounded-xl bg-brand-soft text-brand">
               <LockKeyhole className="h-6 w-6" aria-hidden="true" />
             </div>
             <h1 className="text-3xl font-extrabold text-ink">Painel da Vizinha</h1>
@@ -77,7 +77,7 @@ export function ManhiaLoginForm({ isConfigured }: { isConfigured: boolean }) {
                   autoComplete="current-password"
                   value={password}
                   onChange={(event) => setPassword(event.target.value)}
-                  className="h-14 border-2 border-[#c25bb4] bg-white text-lg"
+                  className="h-14 border bg-white text-lg"
                 />
               </div>
 
@@ -90,7 +90,7 @@ export function ManhiaLoginForm({ isConfigured }: { isConfigured: boolean }) {
               <Button
                 type="submit"
                 disabled={loading || !password}
-                className="h-14 w-full rounded-full bg-brand text-lg font-extrabold text-white hover:bg-brand-dark"
+                className="h-14 w-full rounded-lg bg-brand text-lg font-extrabold text-white hover:bg-brand-dark"
               >
                 {loading ? "Entrando..." : "Entrar no painel"}
               </Button>

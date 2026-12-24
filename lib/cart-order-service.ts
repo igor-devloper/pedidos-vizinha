@@ -12,12 +12,22 @@ import { getDeliveryFee, type FulfillmentType } from "@/lib/delivery";
 import { sendCartOrderToPrintService } from "@/lib/print-service";
 import { BUSINESS_INFO } from "@/lib/site-config";
 import { getOrderBalanceUrl } from "@/lib/order-urls";
+import { normalizeCartSelectedItemsCanonical, validateCartItemQuantities } from "@/lib/cart-quantity";
 import { sendWhatsappText } from "@/lib/whatsapp";
 import {
   formatWhatsAppList,
   formatWhatsAppMessage,
   WHATSAPP_SECTION_DIVIDER,
 } from "@/lib/whatsapp-message";
+
+/**
+ * O painel responde na hora: o que depende de serviço externo (Mercado Pago, WhatsApp, impressora)
+ * vai para `depois` (after() do Next). Sem `depois`, tudo é aguardado aqui mesmo.
+ */
+export type RodarDepois = (tarefa: () => Promise<unknown>) => void;
+
+/** Tempo para desfazer um arraste errado antes de o cliente receber o aviso de "pronto". */
+const ESPERA_AVISO_PRONTO_MS = 8000;
 
 type CartOrderWithItems = Order & {
   items: OrderItem[];
@@ -35,7 +45,7 @@ function formatFulfillment(order: CartOrderWithItems) {
   ].filter((line): line is string => Boolean(line));
 }
 
-function cartOrderCode(
+export function cartOrderCode(
   order: Pick<CartOrderWithItems, "id"> & { code?: string | null },
 ) {
   return order.code || order.id.slice(0, 10).toUpperCase();
@@ -51,8 +61,8 @@ function formatScheduledAt(order: Pick<CartOrderWithItems, "scheduledAt">) {
   const date = getScheduledAtDate(order.scheduledAt);
   if (!date) return null;
 
-  // O carrinho salva o horÃ¡rio local como UTC fixo para nÃ£o somar/subtrair 3h.
-  // Por isso formatamos pelos campos UTC, sem conversÃ£o de fuso.
+  // O carrinho salva o horário local como UTC fixo para não somar/subtrair 3h.
+  // Por isso formatamos pelos campos UTC, sem conversão de fuso.
   return new Intl.DateTimeFormat("pt-BR", {
     dateStyle: "short",
     timeStyle: "short",
@@ -111,7 +121,7 @@ export function buildCartOrderPrintableReceipt(order: CartOrderWithItems) {
     "-".repeat(30),
     "#CLIENTE",
     `FEITO EM: ${new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short", timeZone: "America/Sao_Paulo" }).format(order.createdAt)}`,
-    `Nome: ${order.customerName || "NÃ£o informado"}`,
+    `Nome: ${order.customerName || "Não informado"}`,
     ...formatFulfillment(order),
     order.customerPhone ? `WhatsApp: ${order.customerPhone}` : null,
     order.customerEmail ? `E-mail: ${order.customerEmail}` : null,
@@ -124,7 +134,7 @@ export function buildCartOrderPrintableReceipt(order: CartOrderWithItems) {
     "-".repeat(30),
     "#PAGAMENTO",
     `Forma: ${order.paymentMethodLabel}`,
-    `Pago agora: ${order.paymentPercentage}%`,
+    `Pago agora: ${order.saldoPagoAt ? 100 : order.paymentPercentage}%`,
     `Total pedido: ${formatCurrency(Number(order.totalAmount))}`,
     `Taxa: ${formatCurrency(Number(order.feeAmount))}`,
     `COBRADO: ${formatCurrency(Number(order.chargedAmount || order.totalAmount))}`,
@@ -156,7 +166,7 @@ function buildCartOrderClientMessage(order: CartOrderWithItems) {
         (item) => `  ${item}`,
       ),
       `💰 *Total do pedido:* ${formatCurrency(Number(order.totalAmount))}`,
-      `💳 *Pagamento:* ${order.paymentMethodLabel} (${order.paymentPercentage}% pago)`,
+      `💳 *Pagamento:* ${order.paymentMethodLabel} (${order.saldoPagoAt ? 100 : order.paymentPercentage}% pago)`,
       `   Pago agora: ${formatCurrency(Number(order.chargedAmount || order.totalAmount))}`,
     ],
     [
@@ -191,7 +201,7 @@ function buildCartOrderOwnerMessage(order: CartOrderWithItems) {
         (item) => `  ${item}`,
       ),
       `💰 *Total do pedido:* ${formatCurrency(Number(order.totalAmount))}`,
-      `💳 *Pagamento:* ${order.paymentMethodLabel} (${order.paymentPercentage}% pago)`,
+      `💳 *Pagamento:* ${order.paymentMethodLabel} (${order.saldoPagoAt ? 100 : order.paymentPercentage}% pago)`,
       `   Pago agora: ${formatCurrency(Number(order.chargedAmount || order.totalAmount))}`,
     ],
   ]);
@@ -248,12 +258,11 @@ function buildCartOrderReadyMessage(
 ) {
   const hasPendingBalance =
     !order.saldoPagoAt &&
-    !order.saldoPagoAt &&
     order.saldoInitPoint &&
     order.saldoTotalCobrado !== null;
 
   return formatWhatsAppMessage([
-    "🎉🍽️ *Seu pedido está pronto para retirada!*",
+    order.fulfillmentType === "DELIVERY" ? "🎉🍽️ *Seu pedido está pronto!*" : "🎉🍽️ *Seu pedido está pronto para retirada!*",
     [
       `Olá, ${order.customerName || "cliente"}! 👋`,
       `Seu pedido *#${cartOrderCode(order)}* da *${BUSINESS_INFO.name}* já está prontinho. 😍`,
@@ -353,7 +362,7 @@ async function notifyPaidCartOrder(order: CartOrderWithItems) {
         );
         if (!result.ok) {
           throw new Error(
-            "Envio para cliente nÃ£o confirmado pelo serviÃ§o de WhatsApp.",
+            "Envio para cliente não confirmado pelo serviço de WhatsApp.",
           );
         }
       } catch (error) {
@@ -384,7 +393,7 @@ async function notifyPaidCartOrder(order: CartOrderWithItems) {
         );
         if (!result.ok) {
           throw new Error(
-            "Envio para Vizinha nÃ£o confirmado pelo serviÃ§o de WhatsApp.",
+            "Envio para Vizinha não confirmado pelo serviço de WhatsApp.",
           );
         }
       } catch (error) {
@@ -471,6 +480,12 @@ export async function acceptPaidCartOrder(order: CartOrderWithItems) {
   return printAcceptedCartOrder(order);
 }
 
+async function acceptPaidCartOrderLater(order: CartOrderWithItems, depois?: RodarDepois) {
+  if (!depois) return acceptPaidCartOrder(order);
+  depois(() => acceptPaidCartOrder(order));
+  return order;
+}
+
 export async function processPaidCartOrdersSideEffects() {
   const orders = await prisma.order.findMany({
     where: {
@@ -496,7 +511,7 @@ export async function printCartOrderReceipt(id: string) {
   const order = await loadCartOrder(id);
 
   if (!order) {
-    throw new Error("Pedido do carrinho nÃ£o encontrado.");
+    throw new Error("Pedido do carrinho não encontrado.");
   }
 
   await sendCartOrderToPrintService({
@@ -518,6 +533,47 @@ export async function printCartOrderReceipt(id: string) {
   });
 }
 
+export type EditCartOrderItem = {
+  /** Item que já estava no pedido. */
+  itemId?: string;
+  /** Vazio quando o produto do item já foi excluído do cadastro. */
+  productId?: string | null;
+  quantity: number;
+  selectedItems?: Array<{ tipo: string; quantidade: number }>;
+};
+
+type SavedItem = CartOrderWithItems["items"][number];
+
+function sameSelection(left: unknown, right: unknown) {
+  const key = (value: unknown) =>
+    JSON.stringify(
+      normalizeCartSelectedItemsCanonical(value)
+        .map((item) => [item.tipo.toLocaleLowerCase("pt-BR"), item.quantidade] as const)
+        .sort(([a], [b]) => a.localeCompare(b)),
+    );
+  return key(left) === key(right);
+}
+
+/** Item com produto excluído ou fora de venda: mantém nome e preço combinados, ajustando a quantidade. */
+function rebuildSavedItem(saved: SavedItem, item: EditCartOrderItem) {
+  const selectedItems = normalizeCartSelectedItemsCanonical(item.selectedItems);
+  const units = (value: unknown) =>
+    normalizeCartSelectedItemsCanonical(value).reduce((sum, entry) => sum + entry.quantidade, 0);
+  const requiredUnits = Math.round((units(saved.selectedItems) * item.quantity) / saved.quantity);
+  if (requiredUnits > 0 && units(selectedItems) !== requiredUnits) {
+    throw new Error(`${saved.productName}: selecione exatamente ${requiredUnits} unidades nos sabores.`);
+  }
+  return {
+    productId: saved.productId,
+    productName: saved.productName,
+    productType: saved.productType,
+    quantity: item.quantity,
+    unitPrice: Number(saved.unitPrice),
+    subtotal: Number(((Number(saved.subtotal) * item.quantity) / saved.quantity).toFixed(2)),
+    selectedItems,
+  };
+}
+
 export async function editCartOrder({
   id,
   items,
@@ -531,9 +587,11 @@ export async function editCartOrder({
   deliveryLongitude,
   scheduledAt,
   paidAmount,
+  depois,
 }: {
   id: string;
-  items: Array<{ productId: string; quantity: number; selectedItems?: Array<{ tipo: string; quantidade: number }> }>;
+  items: EditCartOrderItem[];
+  depois?: RodarDepois;
   fulfillmentType: FulfillmentType;
   deliveryAddress?: string;
   deliveryReference?: string;
@@ -548,49 +606,64 @@ export async function editCartOrder({
   const current = await loadCartOrder(id);
   if (!current) throw new Error("Pedido do carrinho não encontrado.");
   if (current.status === "CANCELLED") throw new Error("Pedido cancelado não pode ser alterado.");
-  if (current.saldoPagoAt) throw new Error("Pedido com saldo já pago não pode ser alterado pelo painel.");
+  if (current.saldoPagoAt) throw new Error("A segunda metade deste pedido já está paga. Para editar, desmarque o pagamento dela primeiro.");
   if (items.length === 0) throw new Error("Mantenha ao menos um produto no pedido.");
 
-  const productIds = [...new Set(items.map((item) => item.productId))];
+  const productIds = [...new Set(items.flatMap((item) => item.productId || []))];
   const products = await prisma.produto.findMany({
     where: { id: { in: productIds }, ativo: true },
+    omit: { imagemBase64: true },
     include: { productType: true },
   });
-  if (products.length !== productIds.length) throw new Error("Um dos produtos selecionados não está mais disponível.");
-
   const productById = new Map(products.map((product) => [product.id, product]));
+  const savedById = new Map(current.items.map((item) => [item.id, item]));
+
   const normalizedItems = items.map((item) => {
-    const product = productById.get(item.productId)!;
-    const requestedUnits = Math.max(1, Math.floor(item.quantity));
-    const minimum = current.isConfeiteira
-      ? product.quantidadeMinimaConfeiteira || 1
-      : product.productType?.allowsMultiple && product.productType.minQuantity
-        ? product.productType.minQuantity
-        : 1;
-    if (requestedUnits < minimum) throw new Error(`${product.nome}: mínimo de ${minimum} unidades.`);
-    const usesUnits = current.isConfeiteira || Boolean(product.productType?.allowsMultiple && product.productType.minQuantity);
-    const selectedItems = item.selectedItems || [];
-    const requiredUnits = usesUnits ? requestedUnits : product.totalUnidades * requestedUnits;
-    if (product.precisaSelecaoDeTipos) {
-      const selectedTotal = selectedItems.reduce((sum, entry) => sum + entry.quantidade, 0);
-      if (selectedTotal !== requiredUnits) throw new Error(`${product.nome}: selecione exatamente ${requiredUnits} unidades nos sabores.`);
-      if (selectedItems.length > product.maxTiposSalgado * requestedUnits) throw new Error(`${product.nome}: máximo de ${product.maxTiposSalgado * requestedUnits} tipos.`);
+    const saved = item.itemId ? savedById.get(item.itemId) : undefined;
+    const product = item.productId ? productById.get(item.productId) : undefined;
+    const sameProduct = saved && (saved.productId ?? null) === (item.productId ?? null);
+
+    // Item que não mudou fica exatamente como foi vendido, mesmo que o preço ou as regras tenham mudado.
+    if (
+      sameProduct &&
+      (!product || (saved.quantity === item.quantity && sameSelection(saved.selectedItems, item.selectedItems)))
+    ) {
+      return rebuildSavedItem(saved, item);
     }
+    if (!product) throw new Error("Um dos produtos selecionados não está mais disponível.");
+
+    let quantities;
+    try {
+      quantities = validateCartItemQuantities({
+        product,
+        audience: current.isConfeiteira ? "CONFEITEIRA" : "VIZINHA",
+        quantity: item.quantity,
+        requestedUnits: item.quantity,
+        selectedItems: item.selectedItems ?? [],
+      });
+    } catch (error) {
+      throw new Error(`${product.nome}: ${error instanceof Error ? error.message : "quantidade inválida."}`);
+    }
+
     const unitPrice = current.isConfeiteira && product.precoConfeiteira !== null
       ? Number(product.precoConfeiteira)
       : Number(product.preco);
     const pricingBaseUnits = current.isConfeiteira
       ? product.quantidadeMinimaConfeiteira || product.totalUnidades
       : product.totalUnidades;
-    const subtotal = usesUnits ? Number((unitPrice * (requestedUnits / pricingBaseUnits)).toFixed(2)) : Number((unitPrice * requestedUnits).toFixed(2));
     return {
       productId: product.id,
       productName: product.nome,
       productType: product.productType?.name || String(product.categoria),
-      quantity: usesUnits ? requestedUnits : requestedUnits,
+      quantity: item.quantity,
       unitPrice,
-      subtotal,
-      selectedItems,
+      subtotal: Number(
+        (quantities.usesMinimumQuantity
+          ? unitPrice * (item.quantity / pricingBaseUnits)
+          : unitPrice * item.quantity
+        ).toFixed(2),
+      ),
+      selectedItems: quantities.selectedItems,
     };
   });
 
@@ -665,7 +738,8 @@ export async function editCartOrder({
     return updatedOrder;
   });
 
-  if (order.customerPhone) {
+  const avisarAlteracao = async () => {
+    if (!order.customerPhone) return;
     const deliveryLabel = isDelivery
       ? `Entrega: ${delivery.agreed ? (delivery.fee > 0 ? formatCurrency(delivery.fee) : "grátis") : "taxa a combinar"}`
       : "Modalidade: RETIRADA";
@@ -691,58 +765,39 @@ export async function editCartOrder({
         "Quando o pedido ficar pronto, enviaremos o link seguro caso reste algum valor.",
       ].filter((line): line is string => Boolean(line)).join("\n"),
     ).catch((error) => console.error("Falha ao avisar alteração do pedido", { orderId: id, error }));
-  }
+  };
+  if (depois) depois(avisarAlteracao);
+  else await avisarAlteracao();
 
-  if (order.status === "PAID" && order.fulfillmentType === "DELIVERY") {
-    await acceptPaidCartOrder(order);
-  }
-
-  return order;
+  return order.status === "PAID" && order.fulfillmentType === "DELIVERY"
+    ? acceptPaidCartOrderLater(order, depois)
+    : order;
 }
 
-export async function updateCartOrderStatus(id: string, status: OrderStatus) {
+export async function updateCartOrderStatus(
+  id: string,
+  status: OrderStatus,
+  { depois }: { depois?: RodarDepois } = {},
+) {
   const current = await loadCartOrder(id);
 
   if (!current) {
-    throw new Error("Pedido do carrinho nÃ£o encontrado.");
+    throw new Error("Pedido do carrinho não encontrado.");
   }
 
   const enteringReady = status === "READY" && current.status !== "READY";
+  // Voltar de "entregue" é correção de clique: o cliente e o motoboy já receberam o aviso de pronto.
+  const avisarDeNovo = enteringReady && current.status !== "DELIVERED";
   const leavingReady = status !== "READY" && current.status === "READY";
-  const missingReadyBalance =
-    status === "READY" &&
-    !current.saldoPagoAt &&
-    hasOutstandingCartOrderBalance(current) &&
-    !current.saldoInitPoint;
-  const shouldPrepareReady = enteringReady || missingReadyBalance;
-  const shouldNotifyCourierReady = status === "READY" && current.fulfillmentType === "DELIVERY" && !current.notifiedCourierReadyAt;
-  const balanceCharge = shouldPrepareReady
-    ? await ensureCartOrderBalanceCharge(current)
-    : null;
 
   const order = await prisma.order.update({
     where: { id },
     data: {
       status,
-      prontoAt: enteringReady
-        ? new Date()
-        : leavingReady
-          ? null
-          : current.prontoAt,
-      notificadoProntoClienteAt: shouldPrepareReady
-        ? null
-        : current.notificadoProntoClienteAt,
-      notifiedCourierReadyAt: leavingReady ? null : current.notifiedCourierReadyAt,
-      saldoExternalReference:
-        balanceCharge?.saldoExternalReference ?? current.saldoExternalReference,
-      saldoPreferenceId:
-        balanceCharge?.saldoPreferenceId ?? current.saldoPreferenceId,
-      saldoInitPoint: balanceCharge?.saldoInitPoint ?? current.saldoInitPoint,
-      saldoTotalCobrado:
-        balanceCharge?.saldoTotalCobrado ?? current.saldoTotalCobrado,
-      saldoCobrancaEnviadaAt: shouldPrepareReady
-        ? null
-        : current.saldoCobrancaEnviadaAt,
+      prontoAt: enteringReady ? new Date() : leavingReady ? null : current.prontoAt,
+      notificadoProntoClienteAt: avisarDeNovo ? null : current.notificadoProntoClienteAt,
+      notifiedCourierReadyAt: avisarDeNovo ? null : current.notifiedCourierReadyAt,
+      saldoCobrancaEnviadaAt: avisarDeNovo ? null : current.saldoCobrancaEnviadaAt,
     },
     include: { items: true },
   });
@@ -758,92 +813,123 @@ export async function updateCartOrderStatus(id: string, status: OrderStatus) {
     });
   }
 
-  if (balanceCharge) {
-    await recordOrderEvent({
-      orderId: order.id,
-      event: "PAYMENT_CREATED",
-      source: "SYSTEM",
-      previousStatus: current.status,
-      newStatus: order.status,
-      metadata: {
-        entityType: "Order",
-        paymentKind: "BALANCE_PREFERENCE",
-        preferenceId: balanceCharge.saldoPreferenceId,
-        externalReference: balanceCharge.saldoExternalReference,
-      },
+  if (status === "READY") {
+    if (!depois) return (await finishReadyCartOrder(id)) ?? order;
+    depois(async () => {
+      await new Promise((resolve) => setTimeout(resolve, ESPERA_AVISO_PRONTO_MS));
+      await finishReadyCartOrder(id);
     });
-  }
-
-  if (shouldPrepareReady && order.customerPhone) {
-    const claimedAt = new Date();
-    const claim = await prisma.order.updateMany({
-      where: { id: order.id, notificadoProntoClienteAt: null },
-      data: { notificadoProntoClienteAt: claimedAt },
-    });
-
-    if (claim.count > 0) {
-      try {
-        const result = await sendWhatsappText(
-          order.customerPhone,
-          buildCartOrderReadyMessage(order),
-        );
-        if (!result.ok) {
-          throw new Error(
-            "Envio de pronto para cliente nÃ£o confirmado pelo serviÃ§o de WhatsApp.",
-          );
-        }
-        if (!order.saldoPagoAt && order.saldoInitPoint) {
-          await prisma.order.update({
-            where: { id: order.id },
-            data: { saldoCobrancaEnviadaAt: claimedAt },
-          });
-        }
-      } catch (error) {
-        await prisma.order.updateMany({
-          where: { id: order.id, notificadoProntoClienteAt: claimedAt },
-          data: { notificadoProntoClienteAt: null },
-        });
-        console.error("Falha ao notificar pedido do carrinho pronto", {
-          orderId: order.id,
-          error,
-        });
-      }
-    }
-  }
-
-
-  if (shouldNotifyCourierReady) {
-    const settings = await prisma.storeSettings.findUnique({ where: { id: "singleton" }, select: { motorcycleCourierPhone: true } });
-    if (settings?.motorcycleCourierPhone) {
-      const claimedAt = new Date();
-      const claim = await prisma.order.updateMany({ where: { id: order.id, notifiedCourierReadyAt: null }, data: { notifiedCourierReadyAt: claimedAt } });
-      if (claim.count > 0) {
-        try {
-          const result = await sendWhatsappText(settings.motorcycleCourierPhone, buildCourierReadyMessage(order));
-          if (!result.ok) throw new Error("Envio de pedido pronto ao motoboy não confirmado.");
-        } catch (error) {
-          await prisma.order.updateMany({ where: { id: order.id, notifiedCourierReadyAt: claimedAt }, data: { notifiedCourierReadyAt: null } });
-          console.error("Falha ao avisar pedido pronto ao motoboy", { orderId: order.id, error });
-        }
-      }
-    }
   }
 
   if (status === "PAID" && current.status !== "PAID") {
-    return acceptPaidCartOrder(order);
+    return acceptPaidCartOrderLater(order, depois);
   }
 
   return order;
 }
 
+/**
+ * Segunda metade do "pronto": gera a cobrança do saldo e avisa cliente e motoboy. Relê o pedido antes,
+ * então quem voltou a etapa dentro da espera não dispara nada. Pode rodar de novo sem repetir aviso.
+ */
+async function finishReadyCartOrder(id: string) {
+  let order = await loadCartOrder(id);
+  if (!order || order.status !== "READY") return order;
+
+  if (!order.saldoPagoAt && !order.saldoInitPoint && hasOutstandingCartOrderBalance(order)) {
+    // Sem o link do saldo não avisa: a próxima atualização do painel tenta de novo.
+    const balanceCharge = await ensureCartOrderBalanceCharge(order);
+    if (balanceCharge) {
+      order = await prisma.order.update({
+        where: { id },
+        data: balanceCharge,
+        include: { items: true },
+      });
+      await recordOrderEvent({
+        orderId: order.id,
+        event: "PAYMENT_CREATED",
+        source: "SYSTEM",
+        previousStatus: order.status,
+        newStatus: order.status,
+        metadata: {
+          entityType: "Order",
+          paymentKind: "BALANCE_PREFERENCE",
+          preferenceId: balanceCharge.saldoPreferenceId,
+          externalReference: balanceCharge.saldoExternalReference,
+        },
+      });
+    }
+  }
+
+  await Promise.all([notifyReadyCustomer(order), notifyReadyCourier(order)]);
+  return order;
+}
+
+async function notifyReadyCustomer(order: CartOrderWithItems) {
+  if (!order.customerPhone || order.notificadoProntoClienteAt) return;
+  const claimedAt = new Date();
+  const claim = await prisma.order.updateMany({
+    where: { id: order.id, status: "READY", notificadoProntoClienteAt: null },
+    data: { notificadoProntoClienteAt: claimedAt },
+  });
+  if (claim.count === 0) return;
+
+  try {
+    const result = await sendWhatsappText(order.customerPhone, buildCartOrderReadyMessage(order));
+    if (!result.ok) {
+      throw new Error("Envio de pronto para cliente não confirmado pelo serviço de WhatsApp.");
+    }
+    if (!order.saldoPagoAt && order.saldoInitPoint) {
+      await prisma.order.update({
+        where: { id: order.id },
+        data: { saldoCobrancaEnviadaAt: claimedAt },
+      });
+    }
+  } catch (error) {
+    await prisma.order.updateMany({
+      where: { id: order.id, notificadoProntoClienteAt: claimedAt },
+      data: { notificadoProntoClienteAt: null },
+    });
+    console.error("Falha ao notificar pedido do carrinho pronto", { orderId: order.id, error });
+  }
+}
+
+async function notifyReadyCourier(order: CartOrderWithItems) {
+  if (order.fulfillmentType !== "DELIVERY" || order.notifiedCourierReadyAt) return;
+  const settings = await prisma.storeSettings.findUnique({
+    where: { id: "singleton" },
+    select: { motorcycleCourierPhone: true },
+  });
+  if (!settings?.motorcycleCourierPhone) return;
+  const claimedAt = new Date();
+  const claim = await prisma.order.updateMany({
+    where: { id: order.id, status: "READY", notifiedCourierReadyAt: null },
+    data: { notifiedCourierReadyAt: claimedAt },
+  });
+  if (claim.count === 0) return;
+
+  try {
+    const result = await sendWhatsappText(settings.motorcycleCourierPhone, buildCourierReadyMessage(order));
+    if (!result.ok) throw new Error("Envio de pedido pronto ao motoboy não confirmado.");
+  } catch (error) {
+    await prisma.order.updateMany({
+      where: { id: order.id, notifiedCourierReadyAt: claimedAt },
+      data: { notifiedCourierReadyAt: null },
+    });
+    console.error("Falha ao avisar pedido pronto ao motoboy", { orderId: order.id, error });
+  }
+}
+
 export async function processReadyCartOrderBalanceCharges() {
+  // Não atropela o tempo de desfazer de quem acabou de marcar como pronto.
+  const prontoAt = { lt: new Date(Date.now() - ESPERA_AVISO_PRONTO_MS * 2) };
   const [balanceOrders, courierOrders] = await Promise.all([
     prisma.order.findMany({
-      where: { status: "READY", saldoPagoAt: null, saldoInitPoint: null },
+      where: { status: "READY", saldoPagoAt: null, saldoInitPoint: null, prontoAt },
       select: { id: true }, take: 20,
     }),
     prisma.order.findMany({
-      where: { status: "READY", fulfillmentType: "DELIVERY", notifiedCourierReadyAt: null },
+      where: { status: "READY", fulfillmentType: "DELIVERY", notifiedCourierReadyAt: null, prontoAt },
       select: { id: true }, take: 20,
     }),
   ]);
@@ -851,7 +937,7 @@ export async function processReadyCartOrderBalanceCharges() {
 
   for (const order of orders) {
     try {
-      await updateCartOrderStatus(order.id, "READY");
+      await finishReadyCartOrder(order.id);
     } catch (error) {
       console.error("Falha ao processar cobranca de saldo do carrinho", {
         orderId: order.id,
@@ -863,30 +949,38 @@ export async function processReadyCartOrderBalanceCharges() {
 
 export async function markCartOrderPaidManually({
   id,
+  depois,
 }: {
   id: string;
   valorPago?: number;
   observacao?: string;
+  depois?: RodarDepois;
 }) {
   const order = await loadCartOrder(id);
 
   if (!order) {
-    throw new Error("Pedido do carrinho nÃ£o encontrado.");
+    throw new Error("Pedido do carrinho não encontrado.");
   }
 
   if (order.status === "CANCELLED") {
-    throw new Error("Pedido cancelado nÃ£o pode ser confirmado.");
+    throw new Error("Pedido cancelado não pode ser confirmado.");
   }
+
+  // "Já pagou tudo" marca a segunda metade antes: a provisão dela não pode fazer pular a da primeira.
+  const provisaoSaldo = order.saldoPagoAt && order.saldoPaymentId === `manual-saldo-${order.id}`
+    ? Number(order.saldoTotalCobrado) * 0.1
+    : 0;
+  const jaProvisionado = Number(order.provisionAmount) > provisaoSaldo + 0.011;
 
   const updated = await prisma.order.update({
     where: { id: order.id },
     data: {
       status: "PAID",
       mercadoPagoPaymentId: `manual-cash-${order.id}`,
-      provisionAmount: order.status !== "PAID"
-        ? Number((Number(order.provisionAmount) + Number(order.chargedAmount) * 0.1).toFixed(2))
-        : order.provisionAmount,
-      provisionTransferredAt: order.status !== "PAID" ? null : order.provisionTransferredAt,
+      // Já provisionado: o pedido só voltou de etapa e foi confirmado de novo.
+      ...(jaProvisionado
+        ? {}
+        : { provisionAmount: Number((Number(order.provisionAmount) + Number(order.chargedAmount) * 0.1).toFixed(2)), provisionTransferredAt: null }),
     },
     include: { items: true },
   });
@@ -923,46 +1017,5 @@ export async function markCartOrderPaidManually({
     });
   }
 
-  return acceptPaidCartOrder(updated);
-}
-
-export type SerializedCartOrderAdmin = ReturnType<
-  typeof serializeCartOrderForAdmin
->;
-
-export function serializeCartOrderForAdmin(order: CartOrderWithItems) {
-  return {
-    id: order.id,
-    source: order.source,
-    status: order.status,
-    isConfeiteira: order.isConfeiteira,
-    customerName: order.customerName,
-    customerPhone: order.customerPhone,
-    code: cartOrderCode(order),
-    scheduledAt: scheduledAtToLocalIso(order.scheduledAt),
-    totalAmount: Number(order.totalAmount),
-    paymentPercentage: order.paymentPercentage,
-    paymentMethodLabel: order.paymentMethodLabel,
-    chargedAmount: Number(order.chargedAmount),
-    createdAt: order.createdAt.toISOString(),
-    fulfillmentType: order.fulfillmentType === "DELIVERY" ? "DELIVERY" as const : "PICKUP" as const,
-    deliveryAddress: order.deliveryAddress,
-    deliveryReference: order.deliveryReference,
-    deliveryNeighborhood: order.deliveryNeighborhood,
-    deliveryMapsUrl: order.deliveryMapsUrl,
-    deliveryFee: Number(order.deliveryFee),
-    deliveryFeeAgreed: order.deliveryFeeAgreed,
-    provisionAmount: Number(order.provisionAmount),
-    provisionTransferredAt: order.provisionTransferredAt?.toISOString() || null,
-    items: order.items.map((item) => ({
-      id: item.id,
-      productId: item.productId,
-      productName: item.productName,
-      productType: item.productType,
-      quantity: item.quantity,
-      unitPrice: Number(item.unitPrice),
-      subtotal: Number(item.subtotal),
-      selectedItems: item.selectedItems,
-    })),
-  };
+  return acceptPaidCartOrderLater(updated, depois);
 }

@@ -13,6 +13,7 @@ import { DEPOIMENTOS } from "@/lib/depoimentos";
 import { formatCurrency } from "@/lib/pedidos";
 import { productImageUrl } from "@/lib/product-image";
 import { normalizeSaboresList } from "@/lib/sabores";
+import { padronizadorPadrao } from "@/lib/sabores-catalogo";
 import { BUSINESS_INFO } from "@/lib/site-config";
 import { getPickupInfo, getWhatsAppOrderUrl, SHOW_WHATSAPP_ORDER } from "@/lib/site-features";
 import { buildStoreStatusView, groupOpeningHours } from "@/lib/store-notice";
@@ -220,7 +221,7 @@ export default async function HomePage() {
                   <Cartao tone="mint" className="flex h-full items-center gap-4 p-4">
                     <div className="relative h-24 w-24 shrink-0 overflow-hidden rounded-2xl bg-white/70">
                       <FotoOpcional
-                        src={`/fotos/${slugify(sabor.nome)}.jpg`}
+                        src={`/fotos/${slugify(padronizadorPadrao.nomeOficial(sabor.nome))}.jpg`}
                         alt=""
                         className="object-cover"
                         fallback={

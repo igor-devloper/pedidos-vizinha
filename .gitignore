@@ -46,3 +46,6 @@ services/whatsapp-bot/node_modules
 services/whatsapp-bot/dist
 services/whatsapp-bot/data
 services/whatsapp-bot/.env
+
+# cópias de segurança dos scripts de dados
+/backups

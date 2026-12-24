@@ -102,6 +102,7 @@ test("schema nao permite que entidades auxiliares apaguem pedidos", () => {
   const schema = read("prisma/schema.prisma");
   assert.match(schema, /order\s+Order\s+@relation\(fields: \[orderId\], references: \[id\], onDelete: Cascade\)/);
   assert.match(schema, /cart\s+Cart\?\s+@relation\(fields: \[cartId\], references: \[id\], onDelete: SetNull\)/);
-  assert.match(schema, /produto\s+Produto\s+@relation\(fields: \[produtoId\], references: \[id\], onDelete: Restrict\)/);
+  assert.match(schema, /produto\s+Produto\?\s+@relation\(fields: \[produtoId\], references: \[id\], onDelete: SetNull\)/);
+  assert.match(schema, /product\s+Produto\?\s+@relation\(fields: \[productId\], references: \[id\], onDelete: SetNull\)/);
   assert.match(schema, /model OrderEvent[\s\S]*@@index\(\[orderId, createdAt\]\)/);
 });

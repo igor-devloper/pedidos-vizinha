@@ -175,6 +175,7 @@ export async function pruneOldRecords() {
   if (!db) return;
   await ensureWaSchema();
   await db.query(`DELETE FROM "wa_inbound_seen" WHERE "seen_at" < now() - interval '3 days'`);
+  await db.query(`DELETE FROM "wa_order_reminder" WHERE "sent_at" < now() - interval '30 days'`);
   await db.query(`DELETE FROM "wa_message_log" WHERE "created_at" < now() - interval '90 days'`);
 }
 

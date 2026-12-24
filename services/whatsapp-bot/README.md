@@ -60,6 +60,11 @@ O fluxo coleta produto e quantidades/tipos, data e horário, dados pessoais,
 modalidade/endereço e pagamento. O resumo usa o cálculo do site. Após confirmar,
 o Pix vai em mensagem separada e o cartão usa o checkout do pedido.
 
+## Lembretes de pedido parado
+
+O bot lembra quem parou no meio do pedido ou não pagou: 30 minutos depois e, se preciso, mais uma vez após 4 horas, só das 8h às 20h.
+Regras e textos em `src/order-reminders.ts`. Para desligar, defina `ORDER_REMINDERS=off`.
+
 ## Endpoints principais
 
 - `GET /health`

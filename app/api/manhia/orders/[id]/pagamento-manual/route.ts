@@ -1,8 +1,9 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { z } from "zod";
 
 import { isManhiaRequestAuthenticated } from "@/lib/admin-auth";
-import { markCartOrderPaidManually, serializeCartOrderForAdmin } from "@/lib/cart-order-service";
+import { markCartOrderPaidManually } from "@/lib/cart-order-service";
+import { carregarPedidoPainel } from "@/lib/painel/pedidos";
 
 const manualPaymentSchema = z.object({
   valorPago: z.coerce.number().positive().optional(),
@@ -20,13 +21,14 @@ export async function PATCH(
   try {
     const { id } = await context.params;
     const payload = manualPaymentSchema.parse(await req.json().catch(() => ({})));
-    const order = await markCartOrderPaidManually({
+    await markCartOrderPaidManually({
       id,
       valorPago: payload.valorPago,
       observacao: payload.observacao || "Pagamento em dinheiro confirmado",
+      depois: after,
     });
 
-    return NextResponse.json(serializeCartOrderForAdmin(order));
+    return NextResponse.json(await carregarPedidoPainel(`c:${id}`));
   } catch (error) {
     console.error("PATCH /api/manhia/orders/[id]/pagamento-manual error", error);
     return NextResponse.json(

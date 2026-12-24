@@ -139,12 +139,12 @@ export function ManhiaConversationsPanel({ botConfigured }: { botConfigured: boo
   };
 
   return (
-    <Card className="border-pink-200 bg-white shadow-pink-100/40">
+    <Card className="border-border bg-white shadow-none">
       <CardHeader>
-        <CardTitle className="flex items-center gap-2 text-pink-800">
+        <CardTitle className="flex items-center gap-2 text-ink">
           <MessageCircle className="h-5 w-5" />
           Conversas do WhatsApp
-          {loading && <LoaderCircle className="h-4 w-4 animate-spin text-pink-400" />}
+          {loading && <LoaderCircle className="h-4 w-4 animate-spin text-brand" />}
         </CardTitle>
         <p className="text-base text-ink-muted">
           Quando você responde pelo celular, o bot fica quieto naquela conversa. Aqui você também pode pausar ou
@@ -159,7 +159,7 @@ export function ManhiaConversationsPanel({ botConfigured }: { botConfigured: boo
             const key = `${conversation.instanceId}:${conversation.remoteJid}`;
             const paused = Boolean(conversation.pausedUntil);
             return (
-              <div key={key} className="rounded-2xl border border-pink-100 bg-pink-50/40 p-4">
+              <div key={key} className="rounded-xl border border-border bg-muted p-4">
                 <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
                   <div className="min-w-0 space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
@@ -200,7 +200,7 @@ export function ManhiaConversationsPanel({ botConfigured }: { botConfigured: boo
                         setLog(null);
                         setOpenConversation(conversation);
                       }}
-                      className="min-h-11 rounded-full border-pink-200 text-pink-700 hover:bg-pink-50"
+                      className="min-h-11 rounded-lg border-border text-brand hover:bg-muted"
                     >
                       Ver conversa
                     </Button>
@@ -212,7 +212,7 @@ export function ManhiaConversationsPanel({ botConfigured }: { botConfigured: boo
                       className={
                         paused
                           ? "min-h-11 rounded-full border-emerald-300 text-open hover:bg-open-soft"
-                          : "min-h-11 rounded-full border-amber-300 text-notice-ink hover:bg-notice/40"
+                          : "min-h-11 rounded-lg border-amber-300 text-notice-ink hover:bg-notice/40"
                       }
                     >
                       {paused ? <PlayCircle className="mr-2 h-4 w-4" /> : <PauseCircle className="mr-2 h-4 w-4" />}
@@ -279,8 +279,8 @@ export function ManhiaConversationsPanel({ botConfigured }: { botConfigured: boo
                 return (
                   <li key={entry.id} className={mine ? "flex justify-end" : "flex justify-start"}>
                     <div
-                      className={`max-w-[85%] whitespace-pre-wrap break-words rounded-2xl px-3 py-2 text-base ${
-                        mine ? "bg-pink-100 text-ink" : "bg-white text-ink ring-1 ring-slate-200"
+                      className={`max-w-[85%] whitespace-pre-wrap break-words rounded-xl px-3 py-2 text-base ${
+                        mine ? "bg-brand-soft text-ink" : "bg-white text-ink ring-1 ring-slate-200"
                       }`}
                     >
                       {entry.content}

@@ -65,6 +65,8 @@ export const config = {
   batchMaxWaitMs: readNumber("BATCH_MAX_WAIT_MS", 45_000),
   handoffPauseHours: readNumber("HANDOFF_PAUSE_HOURS", 6),
   draftTtlHours: readNumber("DRAFT_TTL_HOURS", 24),
+  /** Lembrete para quem parou no meio do pedido ou não pagou. ORDER_REMINDERS=off desliga. */
+  orderReminders: readOptional("ORDER_REMINDERS", "on").toLowerCase() !== "off",
   maxInboundAgeSeconds: readNumber("MAX_INBOUND_AGE_SECONDS", 600),
   agentHistoryLimit: readNumber("AGENT_HISTORY_LIMIT", 30),
   railwayPublicDomain: process.env.RAILWAY_PUBLIC_DOMAIN?.trim() || undefined,
