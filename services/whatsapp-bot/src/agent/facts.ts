@@ -107,6 +107,9 @@ export function sanitizeReply(reply: string) {
   return reply
     .replace(/\[(?:Vizinha|Sistema|Aviso do sistema)\][^\n]*/gi, "")
     .replace(/\[mensagem sem texto\]/gi, "")
+    // Negrito do WhatsApp é um asterisco só. Isto vale só para o texto do modelo: o código Pix tem "***" de verdade.
+    .replace(/\*{2,}/g, "*")
+    .replace(/^#{1,6}\s+/gm, "")
     .replace(/[ \t]+\n/g, "\n")
     .replace(/\n{3,}/g, "\n\n")
     .trim();

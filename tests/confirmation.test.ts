@@ -23,3 +23,12 @@ test("'sim' junto com mudança ou pergunta não fecha o pedido", () => {
     assert.equal(isClearConfirmation(text), true, text);
   }
 });
+
+test("repetir a forma de pagamento do resumo não impede a confirmação; trocar impede", () => {
+  assert.equal(isClearConfirmation("cartão\nsim", "CARTAO_CREDITO"), true);
+  assert.equal(isClearConfirmation("Sim, no cartão de crédito", "CARTAO_CREDITO"), true);
+  assert.equal(isClearConfirmation("sim, no pix", "PIX"), true);
+  assert.equal(isClearConfirmation("sim, no cartão", "PIX"), false);
+  assert.equal(isClearConfirmation("sim, no débito", "CARTAO_CREDITO"), false);
+  assert.equal(isClearConfirmation("cartão", "CARTAO_CREDITO"), false);
+});

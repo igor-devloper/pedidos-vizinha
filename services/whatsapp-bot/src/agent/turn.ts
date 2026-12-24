@@ -209,7 +209,7 @@ export async function handleAgentTurn(
 
   // O cliente confirmou o resumo: o código cria o pedido e envia o link/Pix. Não depende de o modelo chamar a ferramenta
   // (ele chegou a dizer "pedido finalizado, instruções enviadas" sem ter gerado nada).
-  if (draft.stage === "AWAITING_CONFIRMATION" && draft.summarySentAt && !draft.orderId && isClearConfirmation(job.text)) {
+  if (draft.stage === "AWAITING_CONFIRMATION" && draft.summarySentAt && !draft.orderId && isClearConfirmation(job.text, draft.paymentMethod)) {
     const result = await executeTool("finalizar_pedido", {}, deps);
     await logMessage(job.instanceId, job.remoteJid, "tool", "finalizar_pedido", { args: {}, result, auto: true });
     logger.info({ instanceId: job.instanceId, ok: result.ok !== false, erro: result.erro }, "Order confirmation handled by code");
