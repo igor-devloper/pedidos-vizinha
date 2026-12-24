@@ -10,6 +10,7 @@
 - "Entregue" agora guarda a hora em que o pedido ficou pronto (antes apagava).
 - **Lembretes do WhatsApp**: retomar o bot libera o lembrete (conta a partir da retomada); retirada ou entrega em menos de 2 horas lembra em 10 minutos.
 - **WhatsApp com estoque disputado**: quem confirma primeiro leva. O outro cliente é avisado em cerca de 1 minuto, com o que ainda tem, e um "sim" atrasado não fecha pedido.
+- **"Um cento" é sempre 100** (e "meio cento" 50) no WhatsApp. O bot usava o lote do cadastro e anotava 50. Também não deixa mais de fora sabor que o cliente pediu.
 - **"Sim" com mudança** ("sim, pode ser às 17h?") não fecha mais o pedido antigo: o bot ajusta e manda o resumo de novo.
 - **Banco**: aplicar `20261224130000_controle_estoque` antes de publicar. Sem ela, tudo segue no manual.
 

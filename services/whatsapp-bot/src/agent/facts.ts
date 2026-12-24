@@ -2,7 +2,7 @@
 // contra os erros vistos em conversas reais: endereço inventado, "não entregamos" em bairro atendido
 // e marcações internas copiadas do histórico para a resposta.
 
-import { describeRule, finalUnitPrice, lotSize, usesUnits, type AgentProduct } from "./cart.js";
+import { describeCento, describeRule, finalUnitPrice, lotSize, usesUnits, type AgentProduct } from "./cart.js";
 import { filterAvailableFlavors, flavorKey, joinNames } from "../flavor-availability.js";
 import { checkDeliveryArea, type DeliveryAreaFee } from "./delivery-area.js";
 import { stripAccents } from "./name-matching.js";
@@ -21,6 +21,8 @@ function productFact(product: AgentProduct) {
     : [`${price} o pacote com ${product.totalUnidades} unidades`];
   const rule = describeRule(product);
   if (rule) parts.push(rule);
+  const cento = describeCento(product);
+  if (cento) parts.push(cento);
   const soldOut = product.saboresIndisponiveis ?? [];
   if (String(product.categoria) === "COMBO" && soldOut.length) {
     parts.push(`INDISPONÍVEL HOJE (acabou: ${joinNames(soldOut)}); não anote este combo`);

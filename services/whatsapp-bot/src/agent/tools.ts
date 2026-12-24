@@ -2,13 +2,16 @@ import {
   describeCart,
   describeRule,
   finalUnitPrice,
+  findProduct,
   lotSize,
+  maxTypesFor,
   removeLine,
   setLine,
   usesUnits,
   type AgentProduct,
   type SetLineArgs,
 } from "./cart.js";
+import { flavorsInMessage, QUANTITY_KINDS, unitsFromCento, type QuantityKind } from "./cento.js";
 import { calendarLines, dayStatus, describeOpenDays, hasCalendar, nextOpenDays, todayOf } from "./calendar.js";
 import {
   addDays,
@@ -18,9 +21,9 @@ import {
   resolveDate,
   toInstant,
 } from "./dates.js";
-import { filterAvailableFlavors } from "../flavor-availability.js";
+import { filterAvailableFlavors, joinNames } from "../flavor-availability.js";
 import { checkDeliveryArea, deliveryFeesFrom, LOCAL_DELIVERY_FEES } from "./delivery-area.js";
-import { stripAccents } from "./name-matching.js";
+import { resolveFlavors, stripAccents } from "./name-matching.js";
 import type { SiteApi } from "./site-api.js";
 import { describeDraft, formatScheduledAt, missingFields, parseLines, type DraftState } from "./state.js";
 
@@ -96,7 +99,7 @@ export function buildMenuMessage(products: AgentProduct[], business: ToolDeps["b
     const lines = [`*${product.nome}* — ${unitsLabel}`];
     if (usesUnits(product)) lines.push(`Mínimo: ${lotSize(product)} unidades (a partir disso, a quantidade que quiser)`);
     const rule = describeRule(product);
-    if (rule) lines.push(rule);
+    if (rule) lines.push(lotSize(product) === 50 && usesUnits(product) ? `${rule} No cento (100), até ${maxTypesFor(product, { requestedUnits: 100, quantity: 1 })}.` : rule);
     if (String(product.categoria) === "COMBO" && product.saboresIndisponiveis?.length) {
       lines.push(`Indisponível hoje (acabou: ${product.saboresIndisponiveis.join(", ")})`);
     } else if (product.precisaSelecaoDeTipos && product.saboresSugeridos.length && String(product.categoria) !== "COMBO") {
@@ -133,13 +136,13 @@ export const TOOL_DECLARATIONS = [
   {
     name: "adicionar_item",
     description:
-      "Adiciona ou ATUALIZA (substitui) um produto no pedido. Para produtos vendidos por unidades (Cento, Meio cento, Porção), 'quantidade' é o total de unidades; se o cliente falar em 'um cento', '2 porções', use quantidade_em='lotes' (o sistema calcula). 'sabores' é a lista COMPLETA de sabores desejados, com a quantidade de cada um (substitui a anterior). Se o cliente deu só um sabor, não precisa informar a quantidade. Para mudar só os sabores, omita 'quantidade'. Se o sistema devolver erro, explique ao cliente com suas palavras e ofereça as alternativas.",
+      "Adiciona ou ATUALIZA (substitui) um produto no pedido. Para produtos vendidos por unidades (Cento, Meio cento, Porção), 'quantidade' é o total de unidades; se o cliente falar em cento, meio cento ou porção, passe só o número que ele disse e use quantidade_em ('um cento' = 1 e centos; 'dois centos' = 2 e centos; 'meio cento' = 1 e meios_centos; '2 porções' = 2 e porcoes). Cento é 100 unidades e meio cento é 50. 'sabores' é a lista COMPLETA de sabores desejados (nunca deixe de fora um sabor que o cliente pediu), com a quantidade de cada um (substitui a anterior). Se o cliente deu só um sabor, não precisa informar a quantidade. Para mudar só os sabores, omita 'quantidade'. Se o sistema devolver erro, explique ao cliente com suas palavras e ofereça as alternativas.",
     parameters: {
       type: "OBJECT",
       properties: {
         produto: { type: "STRING", description: "Nome do produto como o cliente disse (ex.: cento, meio cento, porção)." },
         quantidade: { type: "INTEGER", description: "Total de unidades (ou de pacotes, em produtos de pacote fixo)." },
-        quantidade_em: { type: "STRING", enum: ["unidades", "lotes"], description: "'lotes' quando o cliente fala em cento/meio cento/porção. Padrão: unidades." },
+        quantidade_em: { type: "STRING", enum: [...QUANTITY_KINDS], description: "A palavra que o cliente usou. Padrão: unidades." },
         sabores: {
           type: "ARRAY",
           description: "Sabores e quantidade de cada um.",
@@ -255,6 +258,9 @@ export const TOOL_DECLARATIONS = [
 
 export type ToolName = (typeof TOOL_DECLARATIONS)[number]["name"];
 
+/** Conversas em que o esquecimento de sabor já foi cobrado neste turno. */
+const flavorsChecked = new WeakSet<ToolDeps>();
+
 async function addItem(args: Record<string, unknown>, deps: ToolDeps): Promise<ToolResult> {
   if (!text(args.produto)) return { ok: false, erro: "Informe o produto." };
   let draft = deps.getDraft();
@@ -271,12 +277,34 @@ async function addItem(args: Record<string, unknown>, deps: ToolDeps): Promise<T
       })
     : undefined;
 
+  const kinds: readonly string[] = [...QUANTITY_KINDS, "lotes"];
   const input: SetLineArgs = {
     produto: text(args.produto),
     quantidade,
-    quantidade_em: args.quantidade_em === "lotes" ? "lotes" : "unidades",
+    quantidade_em: kinds.includes(String(args.quantidade_em)) ? (args.quantidade_em as QuantityKind) : "unidades",
     sabores,
   };
+  // O cliente falou em cento: vale a conta do código, não a do modelo.
+  const cento = quantidade ? unitsFromCento(deps.lastCustomerText()) : null;
+  const target = findProduct(deps.products, input.produto);
+  if (cento && target.ok && usesUnits(target.product)) {
+    input.quantidade = cento;
+    input.quantidade_em = "unidades";
+  }
+  // O modelo já deixou sabores de fora por conta própria. Cobra uma vez por turno; depois segue, para não travar.
+  if (sabores?.length && target.ok && !flavorsChecked.has(deps)) {
+    const chosen = new Set(resolveFlavors(sabores, target.product.saboresSugeridos).resolved.map((entry) => entry.tipo));
+    const asked = flavorsInMessage(deps.lastCustomerText(), target.product.saboresSugeridos);
+    const forgotten = asked.filter((name) => !chosen.has(name));
+    if (forgotten.length) {
+      flavorsChecked.add(deps);
+      return {
+        ok: false,
+        erro: `O cliente também pediu: ${joinNames(forgotten)}. Não foi anotado.`,
+        sugestoes: ["Chame adicionar_item de novo com TODOS os sabores que ele pediu. Se não couberem na quantidade, explique o limite e deixe o cliente escolher; nunca escolha por ele."],
+      };
+    }
+  }
   const result = setLine(deps.products, parseLines(draft), input);
   if (!result.ok) return { ...result };
 
