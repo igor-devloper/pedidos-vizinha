@@ -22,6 +22,7 @@ import {
   toInstant,
 } from "./dates.js";
 import { filterAvailableFlavors, joinNames } from "../flavor-availability.js";
+import { keepSpokenAddress } from "./address-check.js";
 import { checkDeliveryArea, deliveryFeesFrom, LOCAL_DELIVERY_FEES } from "./delivery-area.js";
 import { resolveFlavors, stripAccents } from "./name-matching.js";
 import type { SiteApi } from "./site-api.js";
@@ -45,6 +46,8 @@ export type ToolDeps = {
   notifyOwner(text: string): Promise<void>;
   handoff(reason: string): Promise<void>;
   lastCustomerText(): string;
+  /** Tudo que o cliente (ou a Vizinha) já escreveu na conversa: endereço fora daqui é invenção do modelo. */
+  knownAddressTexts?(): string[];
   now(): Date;
   business: { name: string; cardapioUrl: string; pickupAddress: string; pickupReference?: string };
 };
@@ -192,7 +195,7 @@ export const TOOL_DECLARATIONS = [
   {
     name: "definir_entrega",
     description:
-      "Define entrega ou retirada. A entrega só vale do Centro de Cabedelo até Camboinha (Camalaú incluído); fora disso é SÓ retirada (a ferramenta recusa e você oferece retirada). Em entrega, informe rua, número, bairro e, quando o bairro for 'Centro', a cidade (referência é opcional; use 'Sem referência' se o cliente disser que não tem). Devolve a taxa de entrega do bairro.",
+      "Define entrega ou retirada. A entrega só vale do Centro de Cabedelo até Camboinha (Camalaú incluído); fora disso é SÓ retirada (a ferramenta recusa e você oferece retirada). Passe só o que o cliente ESCREVEU: o que ele não disse fica em branco e você pergunta (se ele só disse 'entrega', mande apenas tipo). Em entrega, informe rua, número, bairro e, quando o bairro for 'Centro', a cidade (referência é opcional; use 'Sem referência' se o cliente disser que não tem). Devolve a taxa de entrega do bairro.",
     parameters: {
       type: "OBJECT",
       properties: {
@@ -416,7 +419,12 @@ async function setCustomer(args: Record<string, unknown>, deps: ToolDeps): Promi
   };
 }
 
-async function setFulfillment(args: Record<string, unknown>, deps: ToolDeps): Promise<ToolResult> {
+async function setFulfillment(input: Record<string, unknown>, deps: ToolDeps): Promise<ToolResult> {
+  const known = deps.knownAddressTexts?.();
+  const { kept, invented } = known
+    ? keepSpokenAddress({ rua: text(input.rua), numero: text(input.numero), bairro: text(input.bairro), referencia: text(input.referencia) }, known)
+    : { kept: {}, invented: [] };
+  const args: Record<string, unknown> = { ...input, ...kept };
   const kind = norm(text(args.tipo));
   if (kind !== "entrega" && kind !== "retirada") return { ok: false, erro: "tipo deve ser 'entrega' ou 'retirada'." };
 
@@ -469,6 +477,9 @@ async function setFulfillment(args: Record<string, unknown>, deps: ToolDeps): Pr
     ok: true,
     modalidade: "entrega",
     taxaDeEntrega: taxa,
+    ...(invented.length
+      ? { naoAnotado: `O cliente NÃO informou: ${invented.join(", ")}. Você não pode preencher por conta própria. Pergunte o que estiver em faltaPreencher.` }
+      : {}),
     faltaPreencher: missingFields(updated, deps.products),
   };
 }

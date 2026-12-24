@@ -462,7 +462,7 @@ export async function handleMercadoPagoPaymentUpdate({
     }
     const alreadyApplied = isBalancePayment
       ? Boolean(pedido.saldoPagoAt)
-      : pedido.status === PedidoStatus.PAGO && pedido.mpPaymentId === paymentId;
+      : pedido.status !== PedidoStatus.PENDENTE_PAGAMENTO && pedido.status !== PedidoStatus.CANCELADO;
     if (alreadyApplied) return pedido;
   }
   let nextStatus: PedidoStatus = pedido.status;
