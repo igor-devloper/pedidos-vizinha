@@ -18,6 +18,7 @@ import {
   getMercadoPagoPaymentStatusMessage,
   MercadoPagoApiError,
 } from "@/lib/mercado-pago";
+import { chaveDoPixDoSaldo, pixAnteriorDoSaldo, reaproveitaPixDoSaldo } from "@/lib/saldo-pix";
   
 const cardPaymentSchema = z.object({
   token: z.string().trim().min(1, "Token do cartão não informado."),
@@ -62,8 +63,9 @@ export async function GET(
     externalReference: balance ? order.saldoExternalReference : order.externalReference,
     status: balance ? (order.saldoPagoAt ? "PAID" : "PENDING") : order.status,
     paymentMethod: order.paymentMethod,
-    statusDetail: order.mercadoPagoStatusDetail,
-    pixExpirationDate: order.pixExpirationDate?.toISOString() || null,
+    // Estes dois são da primeira metade: no saldo, a tela dizia "expirou" com o Pix novo ainda valendo.
+    statusDetail: balance ? null : order.mercadoPagoStatusDetail,
+    pixExpirationDate: balance ? null : order.pixExpirationDate?.toISOString() || null,
   });
 }
 
@@ -123,14 +125,32 @@ export async function POST(
     const amountToCharge = balance ? Number(order.saldoTotalCobrado) : Number(order.chargedAmount);
 
     if (order.paymentMethod === MetodoPagamento.PIX) {
+      const anterior = balance ? pixAnteriorDoSaldo(order) : null;
+      if (anterior) {
+        const existente = await getMercadoPagoPayment(anterior);
+        if (reaproveitaPixDoSaldo(existente, paymentOrder.externalReference, amountToCharge)) {
+          await applyCartOrderPayment(existente);
+          const dados = existente.point_of_interaction?.transaction_data;
+          return NextResponse.json({
+            orderId: order.id,
+            externalReference: paymentOrder.externalReference,
+            status: getOrderStatusFromMercadoPagoStatus(existente.status),
+            paymentStatus: existente.status,
+            statusDetail: existente.status_detail,
+            pix: { qrCode: dados?.qr_code || null, qrCodeBase64: dados?.qr_code_base64 || null, expirationDate: existente.date_of_expiration || null },
+          });
+        }
+      }
       const payment = await createCartMercadoPagoPixPayment({
         order: paymentOrder,
         payer,
         chargedAmount: amountToCharge,
         expiraEm: balance ? null : await validadeDoPix(order.createdAt),
-        idempotencySuffix: expiredPixCanRetry
-          ? order.mercadoPagoPaymentId || "expired"
-          : undefined,
+        idempotencySuffix: balance
+          ? chaveDoPixDoSaldo(order)
+          : expiredPixCanRetry
+            ? order.mercadoPagoPaymentId || "expired"
+            : undefined,
       });
       await recordOrderEvent({
         orderId: order.id,
@@ -148,6 +168,9 @@ export async function POST(
       });
 
       const verifiedPayment = await getMercadoPagoPayment(String(payment.id));
+      if (verifiedPayment.external_reference !== paymentOrder.externalReference) {
+        throw new Error(`O Mercado Pago devolveu o pagamento ${payment.id}, que é de outra cobrança.`);
+      }
       await applyCartOrderPayment(verifiedPayment);
       const verifiedStatus = getOrderStatusFromMercadoPagoStatus(verifiedPayment.status);
 

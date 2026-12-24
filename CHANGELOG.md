@@ -10,6 +10,9 @@
 - "Entregue" agora guarda a hora em que o pedido ficou pronto (antes apagava).
 - **Lembretes do WhatsApp**: retomar o bot libera o lembrete (conta a partir da retomada); retirada ou entrega em menos de 2 horas lembra em 10 minutos.
 - **WhatsApp com estoque disputado**: quem confirma primeiro leva. O outro cliente é avisado em cerca de 1 minuto, com o que ainda tem, e um "sim" atrasado não fecha pedido.
+- **Pix da segunda metade**: o link devolvia o Pix da primeira, já pago. O cliente via "aprovado" sem pagar, o pedido pronto voltava para "Para preparar" e a provisão contava de novo. Agora gera um Pix próprio (`lib/saldo-pix.ts`).
+- **Endereço só o que o cliente escreveu**: rua, número ou bairro que ninguém disse na conversa não é anotado, e o bot pergunta (`agent/address-check.ts`).
+- **Alarme de pedido novo**: toque alto que repete até alguém ver o pedido (no máximo 10 minutos), também com o painel em segundo plano (`lib/painel/alarme.ts`).
 - O bot não consegue mais escrever chave Pix por conta própria: o código sai só pelo sistema.
 - Cliente que já tem o pedido criado pode trocar de cartão para Pix pelo WhatsApp: o bot troca de verdade e manda o código na hora.
 - Mensagens do bot sem asteriscos sobrando, e "cartão, sim" vale como confirmação quando o resumo já é no cartão.

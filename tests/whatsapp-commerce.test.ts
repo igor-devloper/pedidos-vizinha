@@ -49,7 +49,7 @@ test("webhook concorrente possui claim atomico e nao duplica efeitos", () => {
   const source = read("lib/cart-order-payment.ts");
   assert.match(source, /updateMany/);
   assert.match(source, /claimed\.count === 0/);
-  assert.match(source, /status: \{ not: "PAID" \}/);
+  assert.match(source, /status: \{ in: \["PENDING", "CANCELLED"\] \}/);
 });
 
 test("follow-up de dez minutos e persistido, unico e cancelado quando existe Order", () => {

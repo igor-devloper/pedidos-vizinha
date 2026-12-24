@@ -112,8 +112,9 @@ export async function applyCartOrderPayment(payment: MercadoPagoCartPayment) {
     });
     return prisma.order.findUnique({ where: { id: current.id }, include: { items: true } });
   }
-  if (!isBalancePayment && payment.status !== "approved") {
-    // Nunca deixa uma tentativa antiga/expirada/recusada derrubar um pedido já pago.
+  if (!isBalancePayment) {
+    // Nunca deixa uma tentativa antiga/expirada/recusada derrubar um pedido já pago, nem um aviso repetido da
+    // primeira metade devolver para a produção um pedido pronto ou entregue (e provisionar de novo).
     const decision = decidePaymentTransition({
       current: current.status === "PAID" || current.status === "READY" || current.status === "DELIVERED"
         ? "PAID"
@@ -134,7 +135,7 @@ export async function applyCartOrderPayment(payment: MercadoPagoCartPayment) {
     }
   }
   const shouldProvision = payment.status === "approved" &&
-    (isBalancePayment ? !current.saldoPagoAt : current.status !== "PAID");
+    (isBalancePayment ? !current.saldoPagoAt : ["PENDING", "CANCELLED"].includes(current.status));
   const shouldThankBalancePayment =
     isBalancePayment && payment.status === "approved" && !current.saldoPagoAt;
   const paidAmount = expectedAmount;
@@ -145,7 +146,7 @@ export async function applyCartOrderPayment(payment: MercadoPagoCartPayment) {
       const claimed = await prisma.order.updateMany({
         where: isBalancePayment
           ? { id: current.id, saldoPagoAt: null }
-          : { id: current.id, status: { not: "PAID" } },
+          : { id: current.id, status: { in: ["PENDING", "CANCELLED"] } },
         data: isBalancePayment
           ? {
               saldoPaymentId: String(payment.id),
