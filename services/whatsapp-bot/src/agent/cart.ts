@@ -4,6 +4,7 @@ import {
   validateCartItemQuantities,
 } from "../order-quantity.js";
 import { flavorKey, flavorSoldOutMessage, isFlavorUnavailable, joinNames, productFlavorNames } from "../flavor-availability.js";
+import { toUnits, type QuantityKind } from "./cento.js";
 import { matchName, resolveFlavors, type FlavorRequest } from "./name-matching.js";
 
 // Regras de carrinho do agente. Espelham as do site (order-quantity + order-creation-service):
@@ -42,7 +43,7 @@ export type CartLine = {
 export type SetLineArgs = {
   produto: string;
   quantidade?: number;
-  quantidade_em?: "unidades" | "lotes";
+  quantidade_em?: QuantityKind;
   sabores?: FlavorRequest[];
 };
 
@@ -50,6 +51,16 @@ export type CartFailure = { ok: false; erro: string; sugestoes?: string[] };
 
 const money = (value: number) =>
   value.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+
+/** "cento (100) até 4 sabores; meio cento (50) até 2": o modelo já confundiu o lote com o cento. */
+export function describeCento(product: AgentProduct) {
+  if (!usesUnits(product) || !product.precisaSelecaoDeTipos || isCombo(product)) return "";
+  const lot = lotSize(product);
+  return [[100, "um cento"], [50, "meio cento"]]
+    .filter(([units]) => Number(units) >= lot)
+    .map(([units, name]) => `${name} = ${units} unidades, até ${getAllowedSalgadoTypes(Number(units), product.maxTiposSalgado, lot)} sabores`)
+    .join("; ");
+}
 
 /** Venda por unidades soltas (Cento, Meio cento, Porção) em vez de pacote fixo. */
 export const usesUnits = (product: AgentProduct) =>
@@ -220,7 +231,7 @@ export function setLine(products: AgentProduct[], lines: CartLine[], args: SetLi
       return { ok: false, erro: "A quantidade precisa ser um número inteiro maior que zero." } satisfies CartFailure;
     }
     if (usesUnits(product)) {
-      requestedUnits = args.quantidade_em === "lotes" ? amount * lot : amount;
+      requestedUnits = toUnits(amount, args.quantidade_em ?? "unidades", args.produto, lot);
       quantity = 1;
     } else {
       quantity = amount;
