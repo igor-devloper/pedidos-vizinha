@@ -4,6 +4,7 @@ import { Pencil, Plus, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 
+import { Estoque } from "@/components/painel/estoque";
 import { api, mensagemDeErro, usePainel } from "@/components/painel/painel-provider";
 import { Bloco, Campo, Etiqueta, Opcoes, Pagina } from "@/components/painel/ui";
 import { Button } from "@/components/ui/button";
@@ -21,6 +22,7 @@ export function Sabores() {
   const { catalogo, setCatalogo, produtos, setProdutos, pedidos, esgotados, setEsgotados, padrao, recarregarPedidos, confirmar } = usePainel();
   const [editando, setEditando] = useState<SaborCatalogo | "NOVO" | null>(null);
   const [salvando, setSalvando] = useState(false);
+  const [semEstoque, setSemEstoque] = useState<string[]>([]);
 
   const acabou = useMemo(() => new Set(esgotados.map((nome) => flavorKey(padrao.nomeOficial(nome)))), [esgotados, padrao]);
 
@@ -112,6 +114,8 @@ export function Sabores() {
         </>
       }
     >
+      <Estoque aoMudarEstoque={setSemEstoque} />
+
       {semPadrao.length ? (
         <Bloco titulo="Nomes para juntar" descricao="Aparecem em pedidos ou produtos, mas não são nenhum salgado do catálogo. Diga qual é cada um.">
           <ul className="divide-y">
@@ -153,6 +157,7 @@ export function Sabores() {
                 .filter((sabor) => sabor.preparo === preparo)
                 .map((sabor) => {
                   const tem = !acabou.has(flavorKey(sabor.nome));
+                  const zerado = tem && semEstoque.includes(sabor.nome);
                   return (
                     <li key={sabor.id} className="flex items-center gap-3 py-2.5 first:pt-0 last:pb-0">
                       <div className="min-w-0 flex-1">
@@ -162,7 +167,7 @@ export function Sabores() {
                         ) : null}
                       </div>
                       <label className="flex min-h-11 cursor-pointer items-center gap-2 md:min-h-9">
-                        <Etiqueta className={tem ? "bg-open-soft text-open" : "bg-closed-soft text-closed"}>{tem ? "Tem" : "Acabou"}</Etiqueta>
+                        <Etiqueta className={tem && !zerado ? "bg-open-soft text-open" : "bg-closed-soft text-closed"}>{zerado ? "Sem estoque" : tem ? "Tem" : "Acabou"}</Etiqueta>
                         <Switch
                           checked={tem}
                           onCheckedChange={(disponivel) => void marcar(sabor.nome, disponivel)}

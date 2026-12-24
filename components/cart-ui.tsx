@@ -69,7 +69,16 @@ type CartItem = {
   precisaSelecaoDeTipos: boolean;
   /** Sabores do pedido que acabaram depois de entrarem no carrinho. */
   soldOutFlavors?: string[];
+  /** Com o controle de estoque ligado: quanto dá para escolher de cada sabor. */
+  livres?: Record<string, number> | null;
 };
+
+function mensagemDeEstoque(item: CartItem) {
+  const { livres } = item;
+  if (!livres) return null;
+  const passou = item.selectedItems.find((entry) => entry.tipo in livres && entry.quantidade > livres[entry.tipo]);
+  return passou ? `${item.name}: só temos ${livres[passou.tipo]} de ${passou.tipo} agora. Diminua ou complete com outro sabor.` : null;
+}
 
 type CartData = {
   items: CartItem[];
@@ -807,6 +816,8 @@ export function FloatingCart({
           ? `${item.name}: acabou ${item.soldOutFlavors.join(", ")} hoje. Retire este combo do pedido.`
           : `${item.name}: ${item.soldOutFlavors.join(", ")} acabou hoje. Troque por outro sabor.`;
       }
+      const estoque = mensagemDeEstoque(item);
+      if (estoque) return estoque;
       if (item.usesMinimumQuantity && item.id in quantityDrafts) {
         const draft = Math.floor(Number(quantityDrafts[item.id]));
         if (!Number.isInteger(draft) || draft < item.minimumQuantity) {
@@ -977,7 +988,9 @@ export function FloatingCart({
     const othersTotal = others.reduce((sum, entry) => sum + entry.quantidade, 0);
     const wasSelected = item.selectedItems.some((entry) => entry.tipo === sabor && entry.quantidade > 0);
     const wanted = Math.max(0, Math.floor(Number.isFinite(value) ? value : 0));
-    const next = Math.min(wanted, Math.max(0, item.requestedUnits - othersTotal));
+    const cabe = Math.min(wanted, Math.max(0, item.requestedUnits - othersTotal));
+    const livre = item.livres?.[sabor] ?? Infinity;
+    const next = Math.min(cabe, livre);
 
     if (next > 0 && !wasSelected && others.length >= maxTypes) {
       setItemError({
@@ -987,7 +1000,7 @@ export function FloatingCart({
       return;
     }
 
-    setItemError(null);
+    setItemError(cabe > livre ? { id: item.id, message: `Só temos ${livre} de ${sabor} agora. Complete com outro sabor.` } : null);
     const ordered = item.saboresSugeridos.flatMap((name) => {
       if (name === sabor) return next > 0 ? [{ tipo: name, quantidade: next }] : [];
       const found = others.find((entry) => entry.tipo === name);
@@ -1428,6 +1441,8 @@ export function FloatingCart({
                                     {item.saboresSugeridos.map((sabor) => {
                                       const current = item.selectedItems.find((entry) => entry.tipo === sabor)?.quantidade ?? 0;
                                       const blockedByLimit = current === 0 && chosenCount >= maxTypes;
+                                      const livre = item.livres?.[sabor] ?? Infinity;
+                                      const noLimite = current >= livre;
                                       const rowId = `sabor-${item.id}-${sabor.replace(/\W+/g, "-")}`;
                                       return (
                                         <li key={sabor} className={cn("rounded-2xl border-2 p-3", current > 0 ? "border-brand bg-brand-soft" : "border-slate-300 bg-white")}>
@@ -1438,18 +1453,23 @@ export function FloatingCart({
                                                 <Minus className="h-5 w-5" aria-hidden="true" />
                                               </Button>
                                               <Input id={rowId} type="number" inputMode="numeric" min="0" step="1" value={current} onChange={(event) => setFlavorQuantity(item, sabor, Math.floor(Number(event.target.value || 0)))} className="h-12 w-20 rounded-full border-2 border-[var(--cart-border)] px-1 text-center text-xl font-extrabold" />
-                                              <Button type="button" variant="outline" size="icon" disabled={blockedByLimit || missing === 0} onClick={() => setFlavorQuantity(item, sabor, current + 1)} className="h-12 w-12 rounded-full border-2 border-[var(--cart-accent)] text-[var(--cart-accent)]" aria-label={`Colocar mais um ${sabor}`}>
+                                              <Button type="button" variant="outline" size="icon" disabled={blockedByLimit || noLimite || missing === 0} onClick={() => setFlavorQuantity(item, sabor, current + 1)} className="h-12 w-12 rounded-full border-2 border-[var(--cart-accent)] text-[var(--cart-accent)]" aria-label={`Colocar mais um ${sabor}`}>
                                                 <Plus className="h-5 w-5" aria-hidden="true" />
                                               </Button>
-                                              <Button type="button" variant="outline" disabled={blockedByLimit || missing === 0} onClick={() => setFlavorQuantity(item, sabor, current + Math.min(10, missing))} className="h-12 rounded-full border-2 border-[var(--cart-border)] px-4 font-bold text-[var(--cart-dark)]" aria-label={`Colocar mais 10 de ${sabor}`}>
+                                              <Button type="button" variant="outline" disabled={blockedByLimit || noLimite || missing === 0} onClick={() => setFlavorQuantity(item, sabor, current + Math.min(10, missing))} className="h-12 rounded-full border-2 border-[var(--cart-border)] px-4 font-bold text-[var(--cart-dark)]" aria-label={`Colocar mais 10 de ${sabor}`}>
                                                 + 10
                                               </Button>
                                             </div>
                                           </div>
                                           {blockedByLimit ? <p className="mt-2 text-base text-[var(--cart-muted)]">Limite de sabores atingido.</p> : null}
-                                          {missing > 0 && !blockedByLimit ? (
-                                            <button type="button" onClick={() => setFlavorQuantity(item, sabor, current + missing)} className="mt-2 min-h-12 text-base font-bold text-[var(--cart-accent)] underline underline-offset-4">
-                                              Completar com {missing}
+                                          {livre < Math.max(100, item.requestedUnits) ? (
+                                            <p className="mt-2 text-base font-bold text-[var(--cart-muted)]">
+                                              {noLimite ? `Você já pegou tudo o que temos: ${livre}.` : `Restam ${livre}.`}
+                                            </p>
+                                          ) : null}
+                                          {missing > 0 && !blockedByLimit && !noLimite ? (
+                                            <button type="button" onClick={() => setFlavorQuantity(item, sabor, current + Math.min(missing, livre - current))} className="mt-2 min-h-12 text-base font-bold text-[var(--cart-accent)] underline underline-offset-4">
+                                              Completar com {Math.min(missing, livre - current)}
                                             </button>
                                           ) : null}
                                         </li>

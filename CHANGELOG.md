@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-12-24 - Controle de estoque
+
+- **Painel > Salgados > Como limitar as vendas**: "Manual" (só a chave Tem/Acabou) ou "Por estoque" (quantidade contada de cada salgado).
+- Livre = contado − encomendas a fazer − o que ficou pronto depois da contagem − Pix em aberto (`lib/estoque.ts`). Cancelar devolve sozinho.
+- Encomendas já feitas para depois da data escolhida não descontam; toda venda nova desconta, para qualquer dia.
+- Salgado sem quantidade fica fora do site. O checkout reserva dentro da transação, um cliente por vez (`lib/estoque-service.ts`).
+- Com o estoque ligado, o Pix vale 2 horas e o bot só anota até o que está livre.
+- "Entregue" agora guarda a hora em que o pedido ficou pronto (antes apagava).
+- **Banco**: aplicar `20261224130000_controle_estoque` antes de publicar. Sem ela, tudo segue no manual.
+
 ## 2026-12-24 - WhatsApp com agenda única, lembretes e segunda metade paga
 
 - **Datas do bot**: a data especial vale sempre mais que o horário da semana, com ou sem hora na pergunta. A agenda real vai junto de cada

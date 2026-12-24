@@ -7,6 +7,8 @@ import {
   getOrderStatusFromMercadoPagoStatus,
 } from "@/lib/cart-order-payment";
 import { prisma } from "@/lib/db";
+import { EstoqueError } from "@/lib/estoque";
+import { conferirAntesDePagar, validadeDoPix } from "@/lib/estoque-service";
 import { recordOrderEvent } from "@/lib/order-audit";
 import {
   createCartMercadoPagoCardPayment,
@@ -110,6 +112,8 @@ export async function POST(
       );
     }
 
+    if (!balance) await conferirAntesDePagar(order.id);
+
     const payer = {
       name: order.customerName,
       email: order.customerEmail,
@@ -123,6 +127,7 @@ export async function POST(
         order: paymentOrder,
         payer,
         chargedAmount: amountToCharge,
+        expiraEm: balance ? null : await validadeDoPix(order.createdAt),
         idempotencySuffix: expiredPixCanRetry
           ? order.mercadoPagoPaymentId || "expired"
           : undefined,
@@ -245,6 +250,10 @@ export async function POST(
     });
   } catch (error) {
     console.error("POST /api/checkout/cart/[orderId]/pay error", error);
+
+    if (error instanceof EstoqueError) {
+      return NextResponse.json({ error: `${error.message} Faça um novo pedido, por favor.` }, { status: 409 });
+    }
 
     if (error instanceof z.ZodError) {
       return NextResponse.json(

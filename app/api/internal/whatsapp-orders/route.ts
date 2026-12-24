@@ -3,6 +3,7 @@ import { MetodoPagamento, OrderSource } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { createCartMercadoPagoPixPayment, MercadoPagoApiError, getMercadoPagoErrorMessage } from "@/lib/mercado-pago";
 import { createValidatedOrder, previewValidatedOrder, type NormalizedOrderInput } from "@/lib/order-creation-service";
+import { validadeDoPix } from "@/lib/estoque-service";
 import { recordOrderEvent } from "@/lib/order-audit";
 import { hasValidInternalAuthorization } from "@/lib/internal-auth";
 import { getOrderCheckoutUrl } from "@/lib/order-urls";
@@ -69,6 +70,7 @@ export async function POST(request: Request) {
         order,
         payer: { email: order.customerEmail, name: order.customerName, phone: order.customerPhone },
         chargedAmount: Number(order.chargedAmount),
+        expiraEm: await validadeDoPix(order.createdAt),
       });
       await prisma.order.update({
         where: { id: order.id },

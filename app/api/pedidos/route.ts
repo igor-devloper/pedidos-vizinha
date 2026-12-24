@@ -8,6 +8,8 @@ import {
   normalizeCouponCode,
   normalizeDiscountPercent,
 } from "@/lib/descontos";
+import { getDisponibilidade, reservarEstoque } from "@/lib/estoque-service";
+import { flavorSoldOutMessage, selectedUnavailableFlavors } from "@/lib/flavor-availability";
 import { createMercadoPagoPreference } from "@/lib/mercado-pago";
 import { recordOrderEvent } from "@/lib/order-audit";
 import {
@@ -34,6 +36,8 @@ export async function POST(req: Request) {
     }
 
     const itens = normalizePedidoItems(payload.itens);
+    const acabou = selectedUnavailableFlavors(itens, (await getDisponibilidade()).unavailableFlavors);
+    if (acabou.length) return NextResponse.json({ error: flavorSoldOutMessage(acabou) }, { status: 409 });
     const entrega = parseDeliveryDate(payload.dataEntrega);
     const settings = await getFullStoreStatus();
 
@@ -121,7 +125,9 @@ export async function POST(req: Request) {
     let pedido;
 
     try {
-      pedido = await prisma.pedido.create({
+      pedido = await prisma.$transaction(async (tx) => {
+        await reservarEstoque(tx, itens);
+        return tx.pedido.create({
         data: {
           codigo,
           clienteNome: payload.clienteNome.trim(),
@@ -157,6 +163,7 @@ export async function POST(req: Request) {
         include: {
           itens: true,
         },
+        });
       });
       await recordOrderEvent({
         orderId: pedido.id,

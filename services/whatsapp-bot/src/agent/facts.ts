@@ -3,7 +3,7 @@
 // e marcações internas copiadas do histórico para a resposta.
 
 import { describeRule, finalUnitPrice, lotSize, usesUnits, type AgentProduct } from "./cart.js";
-import { filterAvailableFlavors, joinNames } from "../flavor-availability.js";
+import { filterAvailableFlavors, flavorKey, joinNames } from "../flavor-availability.js";
 import { checkDeliveryArea, type DeliveryAreaFee } from "./delivery-area.js";
 import { stripAccents } from "./name-matching.js";
 
@@ -27,6 +27,9 @@ function productFact(product: AgentProduct) {
   } else if (product.precisaSelecaoDeTipos && String(product.categoria) !== "COMBO" && product.saboresSugeridos.length) {
     const available = filterAvailableFlavors(product.saboresSugeridos, soldOut);
     parts.push(`sabores de hoje: ${available.length ? available.join(", ") : "nenhum"}`);
+    if (product.saboresLivres && available.length) {
+      parts.push(`ESTOQUE (máximo que dá para vender): ${available.map((name) => `${name} ${product.saboresLivres![flavorKey(name)] ?? 0}`).join(", ")}`);
+    }
     if (soldOut.length) parts.push(`ACABOU HOJE (não anote, não ofereça): ${joinNames(soldOut)}`);
   }
   parts.push(product.permitePagamentoParcial ? "aceita pagar 50% ou 100%" : "só pagamento de 100%");
