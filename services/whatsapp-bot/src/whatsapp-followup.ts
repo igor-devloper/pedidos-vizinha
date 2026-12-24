@@ -5,7 +5,7 @@ import { logMessage } from "./conversation-repository.js";
 import { instanceManager } from "./instance-manager.js";
 import { logger } from "./logger.js";
 import { claimReminder, hasNewerCustomerMessage, listIdleConversations, releaseReminder } from "./order-reminder-repository.js";
-import { decideReminder, FIRST_AFTER_MINUTES } from "./order-reminders.js";
+import { decideReminder, SOON_AFTER_MINUTES } from "./order-reminders.js";
 import { listActiveProducts } from "./product-repository.js";
 import { claimDueWhatsappOffers, patchDraft } from "./whatsapp-draft-repository.js";
 
@@ -32,7 +32,7 @@ export async function processOrderReminders(
     instanceManager.sendText(instanceId, remoteJid, text),
   now = new Date(),
 ) {
-  const conversations = await listIdleConversations(FIRST_AFTER_MINUTES, (orderId) => `${config.appUrl}/checkout/order/${encodeURIComponent(orderId)}`);
+  const conversations = await listIdleConversations(SOON_AFTER_MINUTES, (orderId) => `${config.appUrl}/checkout/order/${encodeURIComponent(orderId)}`);
   if (conversations.length === 0) return 0;
   // Sem a agenda do site não manda nada: um lembrete com data errada é pior que nenhum.
   const [info, products] = await Promise.all([site.storeInfo(), listActiveProducts() as Promise<AgentProduct[]>]);

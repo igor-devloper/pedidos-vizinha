@@ -21,6 +21,9 @@ export const PAUSE_SQL = `INSERT INTO "wa_conversation" ("instance_id", "remote_
     "paused_by" = EXCLUDED."paused_by",
     "updated_at" = now()`;
 
+/** Texto do evento gravado ao retomar: os lembretes procuram por ele. */
+export const RESUMED_EVENT = "Bot retomado";
+
 // Retomar solta também o outro identificador do mesmo contato (gravado no mesmo comando, mesmo horário).
 export const RESUME_SQL = `UPDATE "wa_conversation" SET "paused_until" = NULL, "updated_at" = now()
   WHERE "instance_id" = $1::text AND ("remote_jid" = $2::text OR "paused_until" = (
