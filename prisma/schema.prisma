@@ -625,3 +625,21 @@ model WaOrderReminder {
   @@id([draftId, anchor, step])
   @@map("wa_order_reminder")
 }
+
+/// Como limitar as vendas: só pela marcação "tem/acabou" ou também pelo estoque contado.
+model ControleEstoque {
+  id         String   @id @default("singleton")
+  porEstoque Boolean  @default(false)
+  /// AAAA-MM-DD: encomendas até este dia saem do estoque contado.
+  ate        String
+  /// Quando foi ligado. Venda feita depois disso desconta, seja para que dia for.
+  desde      DateTime @default(now())
+  updatedAt  DateTime @default(now()) @updatedAt
+}
+
+/// Quanto tem de cada salgado, na contagem feita em `contadoEm`. O que já foi vendido é calculado dos pedidos.
+model EstoqueSabor {
+  nome       String   @id
+  quantidade Int
+  contadoEm  DateTime
+}

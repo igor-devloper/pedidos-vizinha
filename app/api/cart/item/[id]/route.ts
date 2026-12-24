@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { cartInclude, getCurrentCart, normalizeCartAudience, serializeCart, setCartSessionCookie } from "@/lib/cart";
-import { getUnavailableFlavors } from "@/lib/business-hours";
+import { getDisponibilidade } from "@/lib/estoque-service";
 import { prisma } from "@/lib/db";
 import { CartQuantityValidationError, validateCartItemQuantities } from "@/lib/cart-quantity";
 
@@ -26,7 +26,8 @@ export async function PATCH(
       include: { product: { omit: { imagemBase64: true }, include: { productType: true } } },
     });
     if (!existingItem) return NextResponse.json({ error: "Item não encontrado." }, { status: 404 });
-    const unavailableFlavors = await getUnavailableFlavors();
+    const disponibilidade = await getDisponibilidade();
+    const { unavailableFlavors } = disponibilidade;
     const quantities = validateCartItemQuantities({
       product: existingItem.product,
       audience,
@@ -56,7 +57,7 @@ export async function PATCH(
     });
 
     const updated = await loadUpdatedCart(cart.id);
-    const response = NextResponse.json(serializeCart(updated, audience, unavailableFlavors));
+    const response = NextResponse.json(serializeCart(updated, audience, disponibilidade));
 
     if (isNew) {
       setCartSessionCookie(response, sessionId, audience);
@@ -86,7 +87,7 @@ export async function DELETE(
     });
 
     const updated = await loadUpdatedCart(cart.id);
-    const response = NextResponse.json(serializeCart(updated, audience, await getUnavailableFlavors()));
+    const response = NextResponse.json(serializeCart(updated, audience, await getDisponibilidade()));
 
     if (isNew) {
       setCartSessionCookie(response, sessionId, audience);

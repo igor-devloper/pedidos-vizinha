@@ -631,7 +631,12 @@ export async function updatePedidoStatus(id: string, status: PedidoStatus) {
     where: { id },
     data: {
       status,
-      prontoAt: enteringReady ? new Date() : leavingReady ? null : pedidoAtualWithReady.prontoAt,
+      prontoAt:
+        enteringReady && pedidoAtual.status !== "ENTREGUE"
+          ? new Date()
+          : status === "PRONTO" || status === "ENTREGUE"
+            ? pedidoAtualWithReady.prontoAt ?? new Date()
+            : null,
       notificadoProntoClienteAt: enteringReady ? null : pedidoAtualWithReady.notificadoProntoClienteAt,
       notificadoToleranciaAt:
         enteringReady || leavingReady ? null : pedidoAtualWithReady.notificadoToleranciaAt,

@@ -21,6 +21,8 @@ export type StoreInfo = {
   acceptsOrdersForFutureDates: boolean;
   allowMultipleOrdersPerSlot: boolean;
   weekly: Array<{ weekday: number; name: string; open: boolean; openHour: number | null; closeHour: number | null; text: string }>;
+  /** Controle de estoque ligado no painel. `livres` usa a chave sem acento e em minúsculas. */
+  estoque?: { esgotados: string[]; livres: Record<string, number> } | null;
   deliveryArea?: string;
   deliveryFees: Array<{ area: string; fee: number; neighborhoods: string[] }>;
 };

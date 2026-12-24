@@ -4,7 +4,8 @@ import type { CSSProperties } from "react";
 import type { Metadata } from "next";
 
 import { AddToCartControls, FloatingCart } from "@/components/cart-ui";
-import { getFullStoreStatus, getUnavailableFlavors } from "@/lib/business-hours";
+import { getFullStoreStatus } from "@/lib/business-hours";
+import { getDisponibilidade } from "@/lib/estoque-service";
 import { prisma } from "@/lib/db";
 import { formatCurrency } from "@/lib/pedidos";
 import { productImageUrl } from "@/lib/product-image";
@@ -34,7 +35,7 @@ async function getProdutos(audience: CartAudience = "VIZINHA") {
       include: { productType: true },
     });
 
-    const unavailable = await getUnavailableFlavors();
+    const { unavailableFlavors: unavailable } = await getDisponibilidade();
 
     return produtos.map((produto) => {
       const todos = normalizeSaboresList(produto.saboresSugeridos);

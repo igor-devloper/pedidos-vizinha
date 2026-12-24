@@ -788,13 +788,17 @@ export async function updateCartOrderStatus(
   const enteringReady = status === "READY" && current.status !== "READY";
   // Voltar de "entregue" é correção de clique: o cliente e o motoboy já receberam o aviso de pronto.
   const avisarDeNovo = enteringReady && current.status !== "DELIVERED";
-  const leavingReady = status !== "READY" && current.status === "READY";
 
   const order = await prisma.order.update({
     where: { id },
     data: {
       status,
-      prontoAt: enteringReady ? new Date() : leavingReady ? null : current.prontoAt,
+      // "Entregue" guarda a hora em que ficou pronto: o estoque usa para saber se já tinha saído da prateleira.
+      prontoAt: avisarDeNovo
+        ? new Date()
+        : status === "READY" || status === "DELIVERED"
+          ? current.prontoAt ?? new Date()
+          : null,
       notificadoProntoClienteAt: avisarDeNovo ? null : current.notificadoProntoClienteAt,
       notifiedCourierReadyAt: avisarDeNovo ? null : current.notifiedCourierReadyAt,
       saldoCobrancaEnviadaAt: avisarDeNovo ? null : current.saldoCobrancaEnviadaAt,

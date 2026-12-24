@@ -21,7 +21,7 @@ import {
   findUnverifiedMoney,
   needsMenuAfterReply,
 } from "./guard.js";
-import type { AgentProduct } from "./cart.js";
+import { applyStock, type AgentProduct } from "./cart.js";
 import { calendarLines, calendarNotice, calendarReply, contradictionNotice, dayStatus, findCalendarContradictions, mentionedDates, type DayStatus } from "./calendar.js";
 import { nameFromProfile } from "./customer-name.js";
 import { createGeminiModel } from "./gemini-model.js";
@@ -137,7 +137,7 @@ export async function handleAgentTurn(
     sentCount += 1;
   };
 
-  const products = (await listActiveProducts()) as AgentProduct[];
+  let products = (await listActiveProducts()) as AgentProduct[];
   if (products.length === 0) {
     logger.error({ instanceId: job.instanceId }, "No active products; handing the conversation to the owner");
     await handOffToHuman(job, lead, draft, "Não consegui carregar o cardápio do banco.");
@@ -146,6 +146,7 @@ export async function handleAgentTurn(
   }
 
   const { line: storeLine, info: storeInfo } = await buildStoreLine();
+  products = applyStock(products, storeInfo?.estoque);
   const firstContact = !(await hasOutboundMessage(job.instanceId, job.remoteJid));
 
   // Mensagens que seguem a resposta do modelo (o cardápio vem logo depois da saudação).

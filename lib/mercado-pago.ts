@@ -437,11 +437,13 @@ export async function createCartMercadoPagoPixPayment({
   payer,
   chargedAmount,
   idempotencySuffix,
+  expiraEm,
 }: {
   order: CartMercadoPagoOrder;
   payer: CartMercadoPagoPayer;
   chargedAmount: number;
   idempotencySuffix?: string;
+  expiraEm?: Date | null;
 }) {
   const methods = await listMercadoPagoMethods();
   const pixMethod = methods.find(
@@ -463,6 +465,7 @@ export async function createCartMercadoPagoPixPayment({
     body: JSON.stringify({
       ...getCartPaymentBase(order, payer, chargedAmount),
       payment_method_id: "pix",
+      ...(expiraEm ? { date_of_expiration: expiraEm.toISOString().replace("Z", "+00:00") } : {}),
     }),
   });
 

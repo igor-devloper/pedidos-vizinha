@@ -1,8 +1,9 @@
 import { randomUUID } from "crypto";
 import { MetodoPagamento, OrderSource, OrderStatus, PedidoStatus, Prisma } from "@prisma/client";
-import { getFullStoreStatus, getUnavailableFlavors, isSameBusinessDate } from "@/lib/business-hours";
+import { getFullStoreStatus, isSameBusinessDate } from "@/lib/business-hours";
 import { validateCartItemQuantities } from "@/lib/cart-quantity";
 import { prisma } from "@/lib/db";
+import { conferirEstoque, getDisponibilidade, reservarEstoque } from "@/lib/estoque-service";
 import { getDeliveryFee, OUT_OF_AREA_MESSAGE } from "@/lib/delivery";
 import { recordOrderEvent } from "@/lib/order-audit";
 import { businessInstantToFixedUtcLocal } from "@/lib/scheduled-at";
@@ -28,7 +29,7 @@ export async function previewValidatedOrder(input: NormalizedOrderInput) {
     where: { id: { in: input.items.map((item) => item.productId) }, ativo: true }, include: { productType: true },
   });
   if (products.length !== new Set(input.items.map((item) => item.productId)).size) throw new Error("Produto inexistente ou indisponível.");
-  const unavailableFlavors = await getUnavailableFlavors();
+  const { unavailableFlavors } = await getDisponibilidade();
   const normalizedItems = input.items.map((item) => {
     const product = products.find((candidate) => candidate.id === item.productId)!;
     const quantities = validateCartItemQuantities({ product, audience: "VIZINHA", quantity: item.quantity, requestedUnits: item.requestedUnits, selectedItems: item.selectedItems, unavailableFlavors });
@@ -40,6 +41,7 @@ export async function previewValidatedOrder(input: NormalizedOrderInput) {
       : Number((unitPrice * quantities.quantity).toFixed(2));
     return { product, quantities, unitPrice, subtotal };
   });
+  await conferirEstoque(normalizedItems.flatMap(({ quantities }) => quantities.selectedItems));
   if (input.paymentPercentage === 50 && normalizedItems.some(({ product }) => !product.permitePagamentoParcial)) throw new Error("Um dos produtos exige pagamento integral.");
   const settings = await getFullStoreStatus();
   if (!settings.isOpen && isSameBusinessDate(input.scheduledAt, new Date())) throw new Error("A loja está fechada para pedidos de hoje.");
@@ -69,6 +71,7 @@ export async function createValidatedOrder(input: NormalizedOrderInput) {
   const code = `C${Date.now().toString(36).toUpperCase()}${randomUUID().slice(0, 4).toUpperCase()}`;
   const externalReference = input.idempotencyKey ? `whatsapp-${input.idempotencyKey}` : `cart-${code}`;
   return prisma.$transaction(async (tx) => {
+    await reservarEstoque(tx, normalizedItems.flatMap(({ quantities }) => quantities.selectedItems));
     const order = await tx.order.create({ data: {
       source: input.source, externalReference, code, scheduledAt: businessInstantToFixedUtcLocal(input.scheduledAt),
       customerName: name, customerPhone: phone, customerEmail: email,

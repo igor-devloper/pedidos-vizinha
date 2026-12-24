@@ -6,7 +6,8 @@ import { prisma } from "@/lib/db";
 import { calculateDiscountedSubtotal } from "@/lib/descontos";
 import { productImageUrl } from "@/lib/product-image";
 import { getProdutoComboItens } from "@/lib/produtos";
-import { filterAvailableFlavors, selectedUnavailableFlavors, comboMissingFlavors } from "@/lib/flavor-availability";
+import type { Disponibilidade } from "@/lib/estoque-service";
+import { flavorKey, filterAvailableFlavors, selectedUnavailableFlavors, comboMissingFlavors } from "@/lib/flavor-availability";
 import { normalizeSaboresList } from "@/lib/sabores";
 import {
   normalizeCartSelectedItemsCanonical,
@@ -123,7 +124,9 @@ export async function getCurrentCart(audience: CartAudience = "VIZINHA") {
   return { sessionId, isNew, cart };
 }
 
-export function serializeCart(cart: CartWithItems, audience: CartAudience = "VIZINHA", unavailableFlavors: string[] = []) {
+export function serializeCart(cart: CartWithItems, audience: CartAudience = "VIZINHA", disponibilidade?: Disponibilidade) {
+  const { unavailableFlavors, limites } = disponibilidade ?? { unavailableFlavors: [], limites: null };
+  const escolhidos = new Map(cart.items.map((item) => [item.id, normalizeCartSelectedItems(item.selectedItems)]));
   const items = cart.items.map((item) => {
     const quantities = validateCartItemQuantities({
       product: item.product,
@@ -147,6 +150,17 @@ export function serializeCart(cart: CartWithItems, audience: CartAudience = "VIZ
       : unitPrice * item.quantity;
     const comboItens = getProdutoComboItens(item.product as { comboItens?: unknown });
 
+    // O mesmo salgado em outro item do carrinho também gasta o estoque.
+    const noResto = (nome: string) =>
+      [...escolhidos].reduce((soma, [id, itens]) =>
+        id === item.id ? soma : soma + itens.reduce((parte, entry) => parte + (flavorKey(entry.tipo) === flavorKey(nome) ? entry.quantidade : 0), 0), 0);
+    const livres = limites
+      ? Object.fromEntries(
+          [...new Set([...normalizeSaboresList(item.product.saboresSugeridos), ...quantities.selectedItems.map((entry) => entry.tipo)])]
+            .map((nome) => [nome, Math.max(0, (limites[flavorKey(nome)] ?? 0) - noResto(nome))]),
+        )
+      : null;
+
     return {
       id: item.id,
       productId: item.productId,
@@ -169,6 +183,8 @@ export function serializeCart(cart: CartWithItems, audience: CartAudience = "VIZ
       comboItens,
       precisaSelecaoDeTipos: item.product.precisaSelecaoDeTipos,
       selectedItems: quantities.selectedItems,
+      /** Máximo de cada sabor neste item, com o estoque ligado. */
+      livres,
       // Sabores que já estavam no carrinho e acabaram depois: a tela pede para trocar.
       soldOutFlavors: String(item.product.categoria) === "COMBO"
         ? comboMissingFlavors(item.product, unavailableFlavors)

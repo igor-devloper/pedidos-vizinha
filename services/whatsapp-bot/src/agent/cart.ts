@@ -3,7 +3,7 @@ import {
   getAllowedSalgadoTypes,
   validateCartItemQuantities,
 } from "../order-quantity.js";
-import { flavorSoldOutMessage, isFlavorUnavailable, joinNames } from "../flavor-availability.js";
+import { flavorKey, flavorSoldOutMessage, isFlavorUnavailable, joinNames, productFlavorNames } from "../flavor-availability.js";
 import { matchName, resolveFlavors, type FlavorRequest } from "./name-matching.js";
 
 // Regras de carrinho do agente. Espelham as do site (order-quantity + order-creation-service):
@@ -23,6 +23,8 @@ export type AgentProduct = {
   saboresSugeridos: string[];
   /** Subconjunto de saboresSugeridos (ou itens do combo) que acabou hoje. Não pode ser vendido. */
   saboresIndisponiveis?: string[];
+  /** Máximo que ainda dá para vender de cada sabor (controle de estoque). Ausente = sem limite. */
+  saboresLivres?: Record<string, number>;
   comboItens: unknown;
   antecedenciaMinimaHoras: number | null;
   precisaSelecaoDeTipos: boolean;
@@ -298,6 +300,26 @@ export function setLine(products: AgentProduct[], lines: CartLine[], args: SetLi
     selectedItems = resolved;
   }
 
+  // Estoque: soma o que já está nos outros itens do pedido.
+  const semEstoque = product.saboresLivres
+    ? selectedItems.flatMap((entry) => {
+        const key = flavorKey(entry.tipo);
+        const outros = lines
+          .filter((line) => line.productId !== product.id)
+          .flatMap((line) => line.selectedItems)
+          .reduce((sum, item) => sum + (flavorKey(item.tipo) === key ? item.quantidade : 0), 0);
+        const livre = Math.max(0, (product.saboresLivres![key] ?? 0) - outros);
+        return entry.quantidade > livre ? [{ tipo: entry.tipo, livre }] : [];
+      })
+    : [];
+  if (semEstoque.length) {
+    return {
+      ok: false,
+      erro: `Estoque insuficiente: ${semEstoque.map(({ tipo, livre }) => (livre ? `só temos ${livre} de ${tipo}` : `${tipo} acabou`)).join("; ")}. Não foi anotado.`,
+      sugestoes: ["Diga quanto temos e pergunte se o cliente quer completar com outro sabor disponível. Não prometa quantidade acima do estoque."],
+    } satisfies CartFailure;
+  }
+
   // 3) Limites
   const draftLine: CartLine = { productId: product.id, quantity, requestedUnits, selectedItems };
   const status = lineStatus(product, draftLine);
@@ -385,4 +407,16 @@ export function describeCart(products: AgentProduct[], lines: CartLine[]) {
     totalNumero: totalRounded,
     todosCompletos: items.length > 0 && items.every((item) => item.completo),
   };
+}
+
+/** Junta ao cardápio o que o site diz que ainda dá para vender. */
+export function applyStock(products: AgentProduct[], stock: { esgotados: string[]; livres: Record<string, number> } | null | undefined) {
+  if (!stock) return products;
+  return products.map((product) => ({
+    ...product,
+    saboresIndisponiveis: productFlavorNames(product).filter(
+      (name) => isFlavorUnavailable(name, product.saboresIndisponiveis ?? []) || isFlavorUnavailable(name, stock.esgotados),
+    ),
+    saboresLivres: stock.livres,
+  }));
 }

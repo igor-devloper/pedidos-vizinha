@@ -9,9 +9,11 @@ import {
   serializeCart,
   setCartSessionCookie,
 } from "@/lib/cart";
-import { getFullStoreStatus, getUnavailableFlavors, isSameBusinessDate } from "@/lib/business-hours";
+import { getFullStoreStatus, isSameBusinessDate } from "@/lib/business-hours";
 import { comboMissingFlavors, flavorSoldOutMessage, selectedUnavailableFlavors } from "@/lib/flavor-availability";
 import { prisma } from "@/lib/db";
+import { EstoqueError } from "@/lib/estoque";
+import { getDisponibilidade, reservarEstoque } from "@/lib/estoque-service";
 import { recordOrderEvent } from "@/lib/order-audit";
 import {
   calculatePaymentAmounts,
@@ -123,8 +125,9 @@ export async function POST(req: Request) {
         }),
       };
     }
-    const unavailableFlavors = await getUnavailableFlavors();
-    const snapshot = serializeCart(cart, audience, unavailableFlavors);
+    const disponibilidade = await getDisponibilidade();
+    const { unavailableFlavors } = disponibilidade;
+    const snapshot = serializeCart(cart, audience, disponibilidade);
 
     if (snapshot.items.length === 0) {
       return NextResponse.json({ error: "Carrinho vazio." }, { status: 400 });
@@ -283,6 +286,7 @@ export async function POST(req: Request) {
     const externalReference = `cart-${orderCode}`;
 
     const order = await prisma.$transaction(async (tx) => {
+      await reservarEstoque(tx, snapshot.items.flatMap((item) => item.selectedItems));
       for (const item of cart.items) {
         const quantities = validateCartItemQuantities({
           product: item.product,
@@ -403,6 +407,9 @@ export async function POST(req: Request) {
     return response;
   } catch (error) {
     console.error("POST /api/checkout/cart error", error);
+    if (error instanceof EstoqueError) {
+      return NextResponse.json({ error: error.message }, { status: 409 });
+    }
     if (error instanceof CartQuantityValidationError) {
       return NextResponse.json(
         { error: error.message, details: error.details },

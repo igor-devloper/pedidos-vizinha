@@ -5,7 +5,8 @@ import { Check, Clock3, MapPin, MessageCircle, PartyPopper, Star, Truck, Users, 
 import { FotoOpcional } from "@/components/vizinha/foto-opcional";
 import { ButtonLink, Cartao, Eyebrow, Faixa, SectionHeading, Selo, StatusLoja } from "@/components/vizinha/ui";
 import { FloatingCart } from "@/components/cart-ui";
-import { getFullStoreStatus, getUnavailableFlavors } from "@/lib/business-hours";
+import { getFullStoreStatus } from "@/lib/business-hours";
+import { getDisponibilidade } from "@/lib/estoque-service";
 import { filterAvailableFlavors } from "@/lib/flavor-availability";
 import { prisma } from "@/lib/db";
 import { DELIVERY_FEES } from "@/lib/delivery";
@@ -36,7 +37,7 @@ async function getProdutos() {
       omit: { imagemBase64: true },
       include: { productType: true },
     });
-    const unavailable = await getUnavailableFlavors();
+    const { unavailableFlavors: unavailable } = await getDisponibilidade();
     return produtos.map((produto) => ({
       ...produto,
       imagemUrl: productImageUrl(produto),

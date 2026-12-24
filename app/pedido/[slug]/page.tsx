@@ -5,7 +5,8 @@ import type { CSSProperties } from "react";
 import { ArrowLeft } from "lucide-react";
 
 import { AddToCartControls, FloatingCart } from "@/components/cart-ui";
-import { getFullStoreStatus, getUnavailableFlavors } from "@/lib/business-hours";
+import { getFullStoreStatus } from "@/lib/business-hours";
+import { getDisponibilidade } from "@/lib/estoque-service";
 import { comboMissingFlavors, filterAvailableFlavors } from "@/lib/flavor-availability";
 import { prisma } from "@/lib/db";
 import { formatCurrency } from "@/lib/pedidos";
@@ -43,7 +44,7 @@ export default async function PedidoPage({
   }
 
   const comboItens = getProdutoComboItens(produto as { comboItens?: unknown });
-  const unavailableFlavors = await getUnavailableFlavors();
+  const { unavailableFlavors } = await getDisponibilidade();
   const saboresSugeridos = filterAvailableFlavors(normalizeSaboresList(produto.saboresSugeridos), unavailableFlavors);
   const comboSemItem = comboMissingFlavors(produto, unavailableFlavors);
   const discountPercent = produto.emPromocao ? Number(produto.descontoPercentual || 0) : 0;

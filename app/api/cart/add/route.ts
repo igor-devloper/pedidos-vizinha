@@ -9,7 +9,7 @@ import {
   serializeCart,
   setCartSessionCookie,
 } from "@/lib/cart";
-import { getUnavailableFlavors } from "@/lib/business-hours";
+import { getDisponibilidade } from "@/lib/estoque-service";
 import { prisma } from "@/lib/db";
 import { getProdutoComboItens } from "@/lib/produtos";
 import { CartQuantityValidationError, validateCartItemQuantities } from "@/lib/cart-quantity";
@@ -49,7 +49,8 @@ export async function POST(req: Request) {
     }
 
     const { cart, isNew, sessionId } = await getCurrentCart(audience);
-    const unavailableFlavors = await getUnavailableFlavors();
+    const disponibilidade = await getDisponibilidade();
+    const { unavailableFlavors } = disponibilidade;
     const unitPrice = getCartProductUnitPrice(product, audience);
     const quantities = validateCartItemQuantities({
       product,
@@ -101,7 +102,7 @@ export async function POST(req: Request) {
       include: cartInclude,
     });
 
-    const response = NextResponse.json(serializeCart(updated, audience, unavailableFlavors), { status: 201 });
+    const response = NextResponse.json(serializeCart(updated, audience, disponibilidade), { status: 201 });
 
     if (isNew) {
       setCartSessionCookie(response, sessionId, audience);
