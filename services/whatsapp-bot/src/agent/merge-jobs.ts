@@ -18,6 +18,7 @@ export function mergeInboundJobs(jobs: InboundMessageJob[]): InboundMessageJob {
       .map((job) => job.originalText?.trim())
       .filter(Boolean)
       .join("\n") || undefined,
+    quotedText: [...new Set(jobs.map((job) => job.quotedText).filter(Boolean))].join("\n") || undefined,
     pushName: [...jobs].reverse().find((job) => job.pushName)?.pushName,
     phoneNumber: [...jobs].reverse().find((job) => job.phoneNumber)?.phoneNumber,
     mediaKind: lastWithMedia?.mediaKind,

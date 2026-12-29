@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-29 - WhatsApp: bot reconhece pedido já feito
+
+- O bot busca pelo telefone os pedidos de hoje em diante, feitos no site, no painel ou no WhatsApp (`customer-order-repository.ts`).
+- Mudança em pedido pronto vai para a Vizinha, com o pedido no aviso; o bot não recomeça a venda (`agent/customer-orders.ts`).
+- A mensagem que o cliente cita ao responder chega ao bot (`quoted-message.ts`).
+
 ## 2026-12-29 - Bairros de entrega no painel
 
 - **Painel > Configurações > Bairros e preços**: a Vizinha adiciona, tira e muda o preço de cada bairro. Site e bot usam a mesma lista (`StoreSettings.deliveryAreas`; vazio = padrão de `lib/delivery.ts`).

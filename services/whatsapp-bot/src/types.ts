@@ -45,6 +45,8 @@ export type InboundMessageJob = {
   pushName?: string;
   text: string;
   originalText?: string;
+  /** Mensagem que o cliente citou ao responder. */
+  quotedText?: string;
   mediaKind?: "audio" | "image";
   mediaMimeType?: string;
   mediaBase64?: string;
