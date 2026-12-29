@@ -113,7 +113,7 @@ test("tem empada? não inventa: erro com o que existe", () => {
   const result = add({ produto: "cento", quantidade: 100, sabores: [{ sabor: "empada", quantidade: 100 }] });
   assert.equal(result.ok, false);
   if (!result.ok) {
-    assert.match(result.erro, /Não temos "empada"/);
+    assert.match(result.erro, /Não reconheci "empada"/);
     assert.match(result.erro, /Coxinha/);
   }
   const unknownProduct = add({ produto: "hamburguer", quantidade: 1 });

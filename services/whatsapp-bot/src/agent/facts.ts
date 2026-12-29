@@ -29,6 +29,11 @@ function productFact(product: AgentProduct) {
   } else if (product.precisaSelecaoDeTipos && String(product.categoria) !== "COMBO" && product.saboresSugeridos.length) {
     const available = filterAvailableFlavors(product.saboresSugeridos, soldOut);
     parts.push(`sabores de hoje: ${available.length ? available.join(", ") : "nenhum"}`);
+    const nicknames = available.flatMap((name) => {
+      const others = (product.saboresApelidos?.[name] ?? []).filter((other) => other.length <= 30);
+      return others.length ? [`${name} = ${others.join(" = ")}`] : [];
+    });
+    if (nicknames.length) parts.push(`outros nomes do mesmo sabor (temos, não diga que não): ${nicknames.join("; ")}`);
     if (product.saboresLivres && available.length) {
       parts.push(`ESTOQUE (máximo que dá para vender): ${available.map((name) => `${name} ${product.saboresLivres![flavorKey(name)] ?? 0}`).join(", ")}`);
     }

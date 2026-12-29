@@ -23,6 +23,7 @@ import {
 } from "./dates.js";
 import { filterAvailableFlavors, joinNames } from "../flavor-availability.js";
 import { keepSpokenAddress } from "./address-check.js";
+import { inventedFlavors } from "./flavor-check.js";
 import { checkDeliveryArea, deliveryFeesFrom, LOCAL_DELIVERY_FEES } from "./delivery-area.js";
 import { resolveFlavors, stripAccents } from "./name-matching.js";
 import type { SiteApi } from "./site-api.js";
@@ -48,6 +49,8 @@ export type ToolDeps = {
   lastCustomerText(): string;
   /** Tudo que o cliente (ou a Vizinha) já escreveu na conversa: endereço fora daqui é invenção do modelo. */
   knownAddressTexts?(): string[];
+  /** Onde um sabor conta como pedido pelo cliente; null = ele deixou a escolha com a loja. */
+  knownFlavorTexts?(): string[] | null;
   now(): Date;
   business: { name: string; cardapioUrl: string; pickupAddress: string; pickupReference?: string };
 };
@@ -299,8 +302,9 @@ async function addItem(args: Record<string, unknown>, deps: ToolDeps): Promise<T
   }
   // O modelo já deixou sabores de fora por conta própria. Cobra uma vez por turno; depois segue, para não travar.
   if (sabores?.length && target.ok && !flavorsChecked.has(deps)) {
-    const chosen = new Set(resolveFlavors(sabores, target.product.saboresSugeridos).resolved.map((entry) => entry.tipo));
-    const asked = flavorsInMessage(deps.lastCustomerText(), target.product.saboresSugeridos);
+    const { saboresSugeridos, saboresApelidos } = target.product;
+    const chosen = new Set(resolveFlavors(sabores, saboresSugeridos, saboresApelidos).resolved.map((entry) => entry.tipo));
+    const asked = flavorsInMessage(deps.lastCustomerText(), saboresSugeridos, saboresApelidos);
     const forgotten = asked.filter((name) => !chosen.has(name));
     if (forgotten.length) {
       flavorsChecked.add(deps);
@@ -311,7 +315,42 @@ async function addItem(args: Record<string, unknown>, deps: ToolDeps): Promise<T
       };
     }
   }
-  const result = setLine(deps.products, parseLines(draft), input);
+  // Sabor que ninguém pediu nem aceitou não entra, por mais que o modelo insista.
+  let invented: string[] = [];
+  let result = setLine(deps.products, parseLines(draft), input);
+  const pending: string[] = [];
+  if (sabores?.length && target.ok) {
+    const { id, saboresSugeridos, saboresApelidos } = target.product;
+    const named = sabores.filter((entry) => entry.sabor);
+    const optionOf = (entry: { sabor: string }) => resolveFlavors([entry], saboresSugeridos, saboresApelidos).resolved[0]?.tipo;
+    const texts = deps.knownFlavorTexts?.();
+    if (texts) {
+      const noted = new Set(parseLines(draft).filter((line) => line.productId === id).flatMap((line) => line.selectedItems.map((item) => item.tipo)));
+      const chosen = [...new Set(named.map(optionOf))].filter((name): name is string => Boolean(name) && !noted.has(name!));
+      invented = inventedFlavors(chosen, texts, saboresSugeridos, saboresApelidos);
+    }
+    const understood = named.filter((entry) => {
+      const option = optionOf(entry);
+      return option && !invented.includes(option);
+    });
+    if (understood.length < named.length) {
+      if (invented.length) pending.push(`O cliente NÃO pediu: ${joinNames(invented)}. Não foi anotado; não diga que trocou nem escolha por ele.`);
+      if (!result.ok && named.some((entry) => !optionOf(entry))) pending.push(result.erro);
+      // O que foi entendido fica guardado: senão o modelo refaz a lista de memória e perde sabores.
+      const partial = understood.length && understood.every((entry) => entry.quantidade)
+        ? setLine(deps.products, parseLines(draft), { ...input, sabores: understood })
+        : null;
+      if (!partial?.ok) {
+        return {
+          ok: false,
+          erro: `${pending.join(" ")} Nada foi anotado.`,
+          sugestoes: ["Chame adicionar_item de novo só com os sabores que o cliente pediu, com o nome da lista, mantendo a quantidade total. Pergunte o que ele quer no que faltar e espere a resposta."],
+        };
+      }
+      result = partial;
+      pending.push(`Já ficou anotado: ${partial.line.selectedItems.map((item) => `${item.quantidade} ${item.tipo}`).join(", ")}. Pergunte só sobre o que falta. Quando ele responder, mande a lista completa, com estes também.`);
+    }
+  }
   if (!result.ok) return { ...result };
 
   const updated = await deps.patchDraft({
@@ -323,7 +362,7 @@ async function addItem(args: Record<string, unknown>, deps: ToolDeps): Promise<T
   });
   const cart = describeCart(deps.products, parseLines(updated));
   const view = cart.itens.find((item) => item.produto === result.product.nome);
-  const hints: string[] = [];
+  const hints: string[] = [...pending];
   if (result.status.missingUnits > 0 && result.product.precisaSelecaoDeTipos) {
     hints.push(
       `Faltam ${result.status.missingUnits} unidades sem sabor. Pergunte os sabores (até ${result.status.maxTypes}); sugira uma divisão concreta e peça confirmação, nunca complete sozinho.`,

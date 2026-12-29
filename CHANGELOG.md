@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-29 - WhatsApp: sabor só o que o cliente pediu
+
+- "Empadinha" é empada, e os apelidos do catálogo de salgados ("Pastel de carne" = Pastel frito) valem no WhatsApp.
+- Sabor que o cliente não pediu nem aceitou não entra no pedido; o bot pergunta (`agent/flavor-check.ts`).
+- Um sabor não reconhecido não apaga mais os outros da lista.
+
 ## 2026-12-24 - Controle de estoque
 
 - **Painel > Salgados > Como limitar as vendas**: "Manual" (só a chave Tem/Acabou) ou "Por estoque" (quantidade contada de cada salgado).
