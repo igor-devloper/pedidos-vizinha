@@ -10,6 +10,7 @@ import { instanceManager } from "../instance-manager.js";
 import { updateLead, type BotLead } from "../lead-repository.js";
 import { logger } from "../logger.js";
 import { listActiveProducts } from "../product-repository.js";
+import { listUpcomingOrders } from "../customer-order-repository.js";
 import type { InboundMessageJob } from "../types.js";
 import { patchDraft, resetDraft, type WhatsappDraft } from "../whatsapp-draft-repository.js";
 import { buildOwnerHandoffAlertMessage } from "../whatsapp-format.js";
@@ -27,6 +28,7 @@ import { calendarLines, calendarNotice, calendarReply, contradictionNotice, dayS
 import { nameFromProfile } from "./customer-name.js";
 import { knownAddressText } from "./address-check.js";
 import { knownFlavorTexts } from "./flavor-check.js";
+import { asksForNewOrder, claimsOrderChange, customerOrdersNotice, existingOrderReply, mentionsExistingOrder, orderLines, type CustomerOrder } from "./customer-orders.js";
 import { createGeminiModel } from "./gemini-model.js";
 import { buildSystemPrompt } from "./prompt.js";
 import { createSiteApi, type StoreInfo } from "./site-api.js";
@@ -152,6 +154,12 @@ export async function handleAgentTurn(
   products = applyStock(products, storeInfo?.estoque);
   const firstContact = !(await hasOutboundMessage(job.instanceId, job.remoteJid));
 
+  // Pedidos já feitos (site, painel ou WhatsApp). Sem eles o bot vende de novo para quem já comprou.
+  const customerOrders: CustomerOrder[] = await listUpcomingOrders(draft.phone).catch((error) => {
+    logger.error({ error }, "Could not load the customer's orders");
+    return [];
+  });
+
   // Mensagens que seguem a resposta do modelo (o cardápio vem logo depois da saudação).
   const afterReply: string[] = [];
 
@@ -183,7 +191,7 @@ export async function handleAgentTurn(
         logger.error({ error }, "Failed to notify the owner");
       });
     },
-    handoff: (reason) => handOffToHuman(job, lead, draft, reason),
+    handoff: (reason) => handOffToHuman(job, lead, draft, [reason, ...orderLines(customerOrders).map((line) => `Pedido ${line}`)].join("\n")),
     lastCustomerText: () => job.text,
     now: () => new Date(),
     business: {
@@ -304,6 +312,14 @@ export async function handleAgentTurn(
       text: `[Sistema] ${mentioned.name} ESTÁ na área de entrega (taxa ${mentioned.feeText}). Não diga que não entregamos lá.`,
     });
   }
+  if (job.quotedText) {
+    history.at(-1)?.parts.push({ text: `[Sistema] O cliente respondeu citando esta mensagem da conversa: "${job.quotedText}"` });
+  }
+  // Montando outro pedido agora? Então o pedido antigo não entra na frente.
+  const buildingOrder = () => parseLines(draft).length > 0;
+  const aboutExisting = customerOrders.length > 0 && (mentionsExistingOrder(job.text) || /pedido confirmado/i.test(job.quotedText ?? ""));
+  const ordersNotice = !buildingOrder() || aboutExisting ? customerOrdersNotice(job.text, customerOrders) : null;
+  if (ordersNotice) history.at(-1)?.parts.push({ text: ordersNotice });
   // Dias que o cliente citou agora: a situação oficial vai junto, sem depender de o modelo consultar.
   const dateNotice = storeInfo ? calendarNotice(job.text, storeInfo, new Date()) : null;
   if (dateNotice) history.at(-1)?.parts.push({ text: dateNotice });
@@ -312,10 +328,11 @@ export async function handleAgentTurn(
     config.pickupAddress,
     config.pickupReference ?? "",
     job.text,
+    ...customerOrders.map((order) => `${order.deliveryAddress ?? ""} ${order.deliveryNeighborhood ?? ""}`),
     ...history.filter((content) => content.role === "user").flatMap((content) =>
       content.parts.map((part) => (typeof part.text === "string" ? part.text : ""))),
   ];
-  const rejection: { kind: "address" | "delivery" | "invented" | "calendar" | "other"; days?: DayStatus[] } = { kind: "other" };
+  const rejection: { kind: "address" | "delivery" | "invented" | "calendar" | "existing" | "other"; days?: DayStatus[] } = { kind: "other" };
 
   const model = createGeminiModel(
     buildSystemPrompt({
@@ -340,6 +357,7 @@ export async function handleAgentTurn(
   // resultados das ferramentas. Qualquer outro valor é invenção e a resposta é barrada.
   const allowedMoney = catalogMoney(products);
   for (const area of deliveryFees) allowedMoney.add(Number(area.fee.toFixed(2)));
+  for (const order of customerOrders) allowedMoney.add(Number(order.total.toFixed(2)));
 
   try {
     const result = await runAgentLoop({
@@ -386,8 +404,19 @@ export async function handleAgentTurn(
           logger.warn({ instanceId: job.instanceId, invented }, "Agent reply invented an offer or special schedule; asking for a rewrite");
           return "[Aviso do sistema] Você afirmou algo que não está nos dados da loja (" + invented.map((sentence) => `"${sentence}"`).join("; ") + "). Não existe promoção, desconto, brinde, oferta, feriado nem horário especial a menos que esteja em DADOS DA LOJA ou numa ferramenta. Reescreva a resposta só com fatos confirmados; se não souber, diga que não tem essa informação.";
         }
+        const called = (name: string) => toolCalls.some((call) => call.name === name && call.result.ok !== false);
+        if (aboutExisting && !buildingOrder() && !called("chamar_humano") && asksForNewOrder(reply)) {
+          rejection.kind = "existing";
+          logger.warn({ instanceId: job.instanceId }, "Agent tried to sell again to a customer who already ordered; asking for a rewrite");
+          return `[Aviso do sistema] O cliente JÁ FEZ o pedido: ${orderLines(customerOrders).join(" / ")}. Não pergunte o que ele quer pedir, nem dia, horário ou pagamento. Se ele quer mudar algo (veja a conversa), chame chamar_humano com a mudança; se não, confirme que o pedido está anotado e pergunte se quer mudar algo nele.`;
+        }
+        if (customerOrders.length && !buildingOrder() && !draft.orderId && claimsOrderChange(reply)) {
+          rejection.kind = "existing";
+          logger.warn({ instanceId: job.instanceId }, "Agent claimed it changed an existing order; asking for a rewrite");
+          return "[Aviso do sistema] Você disse que mudou o pedido já feito, mas nada foi mudado: só a Vizinha altera. Chame chamar_humano com a mudança e diga ao cliente que a Vizinha confirma por aqui.";
+        }
         const claimsOrderDone = /(pedido (j[aá] )?(foi |est[aá] )?(finalizado|criado|confirmado|registrado)|instru[cç][oõ]es (de|para o) pagamento (j[aá] )?foram enviadas|link de pagamento (j[aá] )?(foi enviado|est[aá] acima))/i.test(reply);
-        const orderCreated = Boolean(draft.orderId) || toolCalls.some((call) => call.name === "finalizar_pedido" && call.result.ok !== false);
+        const orderCreated = Boolean(draft.orderId) || (customerOrders.length > 0 && !buildingOrder()) || toolCalls.some((call) => call.name === "finalizar_pedido" && call.result.ok !== false);
         if (claimsOrderDone && !orderCreated) {
           logger.warn({ instanceId: job.instanceId }, "Agent claimed the order was finalized without creating it; asking for a rewrite");
           return "[Aviso do sistema] Você disse que o pedido foi finalizado, mas nenhum pedido foi criado e nenhum pagamento foi enviado. Não afirme isso. Se o cliente confirmou o resumo, chame finalizar_pedido; senão, diga o que ainda falta.";
@@ -435,6 +464,13 @@ export async function handleAgentTurn(
       return;
     }
 
+    if (result.blocked && rejection.kind === "existing") {
+      await logMessage(job.instanceId, job.remoteJid, "event", "Resposta barrada: ignorava o pedido que o cliente já fez");
+      afterReply.length = 0;
+      await send(existingOrderReply(customerOrders));
+      return;
+    }
+
     if (result.blocked && rejection.kind === "calendar" && storeInfo) {
       await logMessage(job.instanceId, job.remoteJid, "event", "Resposta barrada: contrariava a agenda da loja");
       afterReply.length = 0;
@@ -467,7 +503,7 @@ export async function handleAgentTurn(
     }
 
     // Primeiro contato: o cardápio sempre sai pelo código, mesmo que o modelo não peça.
-    if (needsMenuAfterReply(firstContact, result.toolCalls.map((call) => call.name))) {
+    if (needsMenuAfterReply(firstContact && customerOrders.length === 0, result.toolCalls.map((call) => call.name))) {
       afterReply.push(buildMenuMessage(products, deps.business));
     }
     for (const message of afterReply) await send(message);

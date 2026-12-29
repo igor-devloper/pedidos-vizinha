@@ -24,6 +24,7 @@ import { logger } from "./logger.js";
 import { enrichInboundMedia } from "./media-understanding.js";
 import { handleInboundMessage } from "./message-pipeline.js";
 import { describeOwnerMessage } from "./owner-message.js";
+import { quotedText } from "./quoted-message.js";
 import { qrStore } from "./qr-store.js";
 import { decideReconnect, shouldAutoStart } from "./reconnect-policy.js";
 import type { InstanceRecord } from "./types.js";
@@ -400,6 +401,7 @@ class InstanceManager {
           pushName: message.pushName || undefined,
           text: text || `[${media?.kind || "mensagem"} recebida]`,
           originalText: text || undefined,
+          quotedText: quotedText(this.unwrapMessageContent(message.message as Record<string, unknown> | undefined)),
           mediaKind: media?.kind,
           mediaMimeType: media?.mimeType,
           mediaBase64: media?.base64,
