@@ -9,7 +9,7 @@ import { getFullStoreStatus } from "@/lib/business-hours";
 import { getDisponibilidade } from "@/lib/estoque-service";
 import { filterAvailableFlavors } from "@/lib/flavor-availability";
 import { prisma } from "@/lib/db";
-import { DELIVERY_FEES } from "@/lib/delivery";
+import { DELIVERY_CITY, descreverAreaDeEntrega, faixasDeEntrega } from "@/lib/delivery";
 import { DEPOIMENTOS } from "@/lib/depoimentos";
 import { formatCurrency } from "@/lib/pedidos";
 import { productImageUrl } from "@/lib/product-image";
@@ -147,6 +147,9 @@ function juntarSabores(produtos: Produto[]) {
 
 export default async function HomePage() {
   const [produtos, status] = await Promise.all([getProdutos(), getFullStoreStatus()]);
+  const areaDeEntrega = descreverAreaDeEntrega(status.deliveryAreas);
+  // Com a lista mudada no painel a descrição cita todos os bairros, que já aparecem logo abaixo.
+  const entregaCurta = !areaDeEntrega.includes(":");
   const destaque = produtos.find((produto) => produto.id === status.featuredProductId) ?? produtos[0] ?? null;
   const promocao = produtos.find((produto) => produto.emPromocao && precoFinal(produto) < produto.preco) ?? null;
   const sabores = juntarSabores(produtos);
@@ -408,10 +411,10 @@ export default async function HomePage() {
               <Cartao className="p-6">
                 <h3 className="flex items-center gap-2 text-xl font-extrabold text-ink">
                   <Truck className="h-6 w-6 text-brand" aria-hidden="true" />
-                  Entregamos do Centro de Cabedelo até Camboinha
+                  {entregaCurta ? `Entregamos ${areaDeEntrega}` : `Entregamos em ${DELIVERY_CITY}`}
                 </h3>
                 <ul className="mt-4 divide-y divide-brand-soft text-lg">
-                  {DELIVERY_FEES.map((area) => (
+                  {faixasDeEntrega(status.deliveryAreas).map((area) => (
                     <li key={area.label} className="flex items-start justify-between gap-4 py-3">
                       <span className="text-ink">{area.label}</span>
                       <span className="shrink-0 font-extrabold text-brand">{area.fee > 0 ? formatCurrency(area.fee) : "Grátis"}</span>
@@ -435,6 +438,7 @@ export default async function HomePage() {
           message: status.message,
           minimumLeadHours: status.minimumLeadHours,
           operationSchedule: status.operationSchedule,
+          deliveryAreas: status.deliveryAreas,
         }}
       />
     </>

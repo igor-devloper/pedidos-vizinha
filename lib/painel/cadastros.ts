@@ -1,5 +1,6 @@
 import type { Prisma } from "@prisma/client";
 
+import { normalizarBairros, type BairroEntrega } from "@/lib/delivery";
 import { getStoreSettings } from "@/lib/business-hours";
 import { prisma } from "@/lib/db";
 import { normalizeUnavailableFlavors } from "@/lib/flavor-availability";
@@ -99,6 +100,7 @@ export type ConfiguracoesPainel = {
   siteTheme: StoreSiteTheme;
   featuredProductId: string | null;
   motorcycleCourierPhone: string | null;
+  deliveryAreas: BairroEntrega[];
 };
 
 export async function carregarConfiguracoesPainel() {
@@ -111,6 +113,7 @@ export async function carregarConfiguracoesPainel() {
     siteTheme: normalizeStoreSiteTheme(loja.siteTheme),
     featuredProductId: loja.featuredProductId,
     motorcycleCourierPhone: loja.motorcycleCourierPhone,
+    deliveryAreas: normalizarBairros(loja.deliveryAreas),
   };
   return { configuracoes, esgotados: normalizeUnavailableFlavors(loja.unavailableFlavors) };
 }

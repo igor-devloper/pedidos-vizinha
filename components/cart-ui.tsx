@@ -30,7 +30,7 @@ import {
 } from "@/lib/site-config";
 import { cn } from "@/lib/utils";
 import type { StoreSiteTheme } from "@/lib/site-theme";
-import { DELIVERY_AREA_DESCRIPTION, getDeliveryFee, type FulfillmentType } from "@/lib/delivery";
+import { descreverAreaDeEntrega, getDeliveryFee, type BairroEntrega, type FulfillmentType } from "@/lib/delivery";
 import type { CartAudience } from "@/lib/cart";
 import { getAllowedSalgadoTypes, validateCartItemQuantities } from "@/lib/cart-quantity";
 
@@ -91,6 +91,7 @@ type CartBusinessStatusData = {
   message: string;
   minimumLeadHours: number;
   operationSchedule: BusinessScheduleByWeekday;
+  deliveryAreas: BairroEntrega[];
 };
 
 const EMPTY_CART: CartData = {
@@ -786,6 +787,7 @@ export function FloatingCart({
     const nextSlots = getTimeSlots(nextDate, minDeliveryDate, businessStatus.operationSchedule);
     if (!nextSlots.includes(deliveryTime)) setDeliveryTime(nextSlots[0] || "");
   };
+  const areaDeEntrega = descreverAreaDeEntrega(businessStatus.deliveryAreas);
   const canCheckout = useMemo(
     () =>
       cart.items.length > 0 &&
@@ -796,14 +798,14 @@ export function FloatingCart({
       Boolean(deliveryDate) &&
       deliveryTimeIsValid &&
       !storeClosedBlocksSelectedDate &&
-      (fulfillmentType === "PICKUP" || Boolean(deliveryPlace.placeId && deliveryPlace.neighborhood && deliveryReference.trim().length >= 3 && getDeliveryFee(deliveryPlace.neighborhood, deliveryPlace.city).covered)),
-    [cart.items.length, checkingOut, customerEmail, customerName, customerPhone, deliveryDate, deliveryTimeIsValid, storeClosedBlocksSelectedDate, fulfillmentType, deliveryPlace, deliveryReference]
+      (fulfillmentType === "PICKUP" || Boolean(deliveryPlace.placeId && deliveryPlace.neighborhood && deliveryReference.trim().length >= 3 && getDeliveryFee(deliveryPlace.neighborhood, deliveryPlace.city, businessStatus.deliveryAreas).covered)),
+    [cart.items.length, checkingOut, customerEmail, customerName, customerPhone, deliveryDate, deliveryTimeIsValid, storeClosedBlocksSelectedDate, fulfillmentType, deliveryPlace, deliveryReference, businessStatus.deliveryAreas]
   );
   const allowsPartialPayment = useMemo(
     () => cart.items.length > 0 && cart.items.every((item) => item.permitePagamentoParcial),
     [cart.items]
   );
-  const deliveryFee = fulfillmentType === "DELIVERY" ? getDeliveryFee(deliveryPlace.neighborhood, deliveryPlace.city) : { fee: 0, label: "Retirada", agreed: true, covered: true, needsCity: false };
+  const deliveryFee = fulfillmentType === "DELIVERY" ? getDeliveryFee(deliveryPlace.neighborhood, deliveryPlace.city, businessStatus.deliveryAreas) : { fee: 0, label: "Retirada", agreed: true, covered: true, needsCity: false };
   const orderTotal = Number((cart.totalAmount + deliveryFee.fee).toFixed(2));
   const paymentPreview = useMemo(
     () => calculatePaymentAmounts(orderTotal, paymentPercentage, paymentMethod),
@@ -1046,7 +1048,7 @@ export function FloatingCart({
           ? "Falta um e-mail válido. Usamos só para o pagamento."
           : null,
     deliveryOutOfArea
-      ? `Não entregamos nesse endereço. Entregamos apenas ${DELIVERY_AREA_DESCRIPTION}. Escolha "Vou buscar" para retirar.`
+      ? `Não entregamos nesse endereço. Entregamos apenas ${areaDeEntrega}. Escolha "Vou buscar" para retirar.`
       : deliveryAddressMissing
       ? "Falta escolher o endereço na lista de sugestões."
       : deliveryReferenceMissing
@@ -1094,7 +1096,7 @@ export function FloatingCart({
     email: !emailValid ? "Falta um e-mail válido. Usamos só para o pagamento." : null,
     como: null,
     endereco: deliveryOutOfArea
-      ? `Não entregamos nesse endereço. Entregamos apenas ${DELIVERY_AREA_DESCRIPTION}. Escolha "Vou buscar" para retirar.`
+      ? `Não entregamos nesse endereço. Entregamos apenas ${areaDeEntrega}. Escolha "Vou buscar" para retirar.`
       : deliveryAddressMissing
         ? "Falta escolher o endereço na lista de sugestões."
         : null,
@@ -1563,7 +1565,7 @@ export function FloatingCart({
                   </label>
                   <label className={radioCard(fulfillmentType === "DELIVERY")}>
                     <input type="radio" name="recebimento" checked={fulfillmentType === "DELIVERY"} onChange={() => { setFulfillmentType("DELIVERY"); setActionError(null); }} className="mt-1 h-6 w-6 shrink-0 accent-[var(--cart-accent)]" />
-                    <span><strong className="block">Quero que entreguem</strong><span className="text-base text-[var(--cart-muted)]">Só {DELIVERY_AREA_DESCRIPTION}.</span></span>
+                    <span><strong className="block">Quero que entreguem</strong><span className="text-base text-[var(--cart-muted)]">Só {areaDeEntrega}.</span></span>
                   </label>
                 </fieldset>
                 ) : null}
@@ -1580,7 +1582,7 @@ export function FloatingCart({
                       ) : deliveryOutOfArea ? (
                         <div role="alert" className="space-y-2 rounded-2xl border-2 border-[#b91c1c] bg-[#fdeaea] p-3">
                           <p className="text-base font-bold text-[#7f1111]">
-                            Não entregamos em {deliveryPlace.neighborhood || "esse endereço"}. Entregamos apenas {DELIVERY_AREA_DESCRIPTION}.
+                            Não entregamos em {deliveryPlace.neighborhood || "esse endereço"}. Entregamos apenas {areaDeEntrega}.
                           </p>
                           <Button type="button" variant="outline" onClick={() => { setFulfillmentType("PICKUP"); setActionError(null); }} className="border-2 border-[#7f1111] text-[#7f1111]">
                             Mudar para retirada

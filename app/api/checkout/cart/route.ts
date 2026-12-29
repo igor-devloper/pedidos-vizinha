@@ -9,7 +9,7 @@ import {
   serializeCart,
   setCartSessionCookie,
 } from "@/lib/cart";
-import { getFullStoreStatus, isSameBusinessDate } from "@/lib/business-hours";
+import { getBairrosDeEntrega, getFullStoreStatus, isSameBusinessDate } from "@/lib/business-hours";
 import { comboMissingFlavors, flavorSoldOutMessage, selectedUnavailableFlavors } from "@/lib/flavor-availability";
 import { prisma } from "@/lib/db";
 import { EstoqueError } from "@/lib/estoque";
@@ -19,7 +19,7 @@ import {
   calculatePaymentAmounts,
   validateDeliveryDate,
 } from "@/lib/pedidos";
-import { getDeliveryFee, OUT_OF_AREA_MESSAGE, type FulfillmentType } from "@/lib/delivery";
+import { getDeliveryFee, mensagemForaDaArea, type FulfillmentType } from "@/lib/delivery";
 import { CartQuantityValidationError, validateCartItemQuantities } from "@/lib/cart-quantity";
 
 function parseLocalScheduledAt(value?: string) {
@@ -162,11 +162,12 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Informe um ponto de referência para o entregador." }, { status: 400 });
     }
 
+    const bairros = fulfillmentType === "DELIVERY" ? await getBairrosDeEntrega() : [];
     const delivery = fulfillmentType === "DELIVERY"
-      ? getDeliveryFee(deliveryNeighborhood, deliveryCity)
+      ? getDeliveryFee(deliveryNeighborhood, deliveryCity, bairros)
       : { fee: 0, label: "Retirada", agreed: true, covered: true, needsCity: false };
     if (fulfillmentType === "DELIVERY" && !delivery.covered) {
-      return NextResponse.json({ error: OUT_OF_AREA_MESSAGE }, { status: 400 });
+      return NextResponse.json({ error: mensagemForaDaArea(bairros) }, { status: 400 });
     }
     const orderTotal = Number((snapshot.totalAmount + delivery.fee).toFixed(2));
 

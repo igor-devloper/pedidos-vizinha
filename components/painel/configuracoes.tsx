@@ -3,6 +3,7 @@
 import { useState, type ReactNode } from "react";
 
 import { SpecialDatesEditor } from "@/components/manhia/special-dates";
+import { BairrosEntrega } from "@/components/painel/bairros-entrega";
 import { usePainel } from "@/components/painel/painel-provider";
 import { Bloco, Pagina } from "@/components/painel/ui";
 import { Button } from "@/components/ui/button";
@@ -18,6 +19,7 @@ const SECOES = [
   { id: "horarios", nome: "Horário da semana" },
   { id: "datas", nome: "Datas especiais" },
   { id: "entregas", nome: "Entregas" },
+  { id: "bairros", nome: "Bairros e preços" },
   { id: "site", nome: "Site" },
   { id: "aparelho", nome: "Este aparelho" },
 ];
@@ -143,6 +145,10 @@ export function Configuracoes() {
             <Ajuste nome="WhatsApp do motoboy" ajuda="Recebe um aviso a cada entrega paga ou pronta, e a lista do dia quando você enviar. Em branco, nenhum aviso sai sozinho.">
               <TelefoneMotoboy key={configuracoes.motorcycleCourierPhone} />
             </Ajuste>
+          </Secao>
+
+          <Secao id="bairros" titulo="Bairros e preço da entrega" descricao="O site e o bot do WhatsApp só entregam nestes bairros de Cabedelo, com estes preços. Camboinha vale para I, II e III.">
+            <BairrosEntrega />
           </Secao>
 
           <Secao id="site" titulo="Site">

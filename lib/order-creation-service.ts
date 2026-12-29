@@ -4,7 +4,7 @@ import { getFullStoreStatus, isSameBusinessDate } from "@/lib/business-hours";
 import { validateCartItemQuantities } from "@/lib/cart-quantity";
 import { prisma } from "@/lib/db";
 import { conferirEstoque, getDisponibilidade, reservarEstoque } from "@/lib/estoque-service";
-import { getDeliveryFee, OUT_OF_AREA_MESSAGE } from "@/lib/delivery";
+import { descreverAreaDeEntrega, getDeliveryFee, mensagemForaDaArea } from "@/lib/delivery";
 import { recordOrderEvent } from "@/lib/order-audit";
 import { businessInstantToFixedUtcLocal } from "@/lib/scheduled-at";
 import { calculatePaymentAmounts, validateDeliveryDate } from "@/lib/pedidos";
@@ -52,9 +52,9 @@ export async function previewValidatedOrder(input: NormalizedOrderInput) {
       || await prisma.pedido.findFirst({ where: { dataEntrega: input.scheduledAt, status: { not: PedidoStatus.CANCELADO } }, select: { id: true } });
     if (conflict) throw new Error("Esse horário já está reservado.");
   }
-  const delivery = input.fulfillmentType === "DELIVERY" ? getDeliveryFee(input.deliveryNeighborhood || "") : { fee: 0, agreed: true, covered: true, needsCity: false };
+  const delivery = input.fulfillmentType === "DELIVERY" ? getDeliveryFee(input.deliveryNeighborhood || "", undefined, settings.deliveryAreas) : { fee: 0, agreed: true, covered: true, needsCity: false };
   if (input.fulfillmentType === "DELIVERY" && !delivery.covered) {
-    throw new Error(delivery.needsCity ? "Confirme se o endereço é em Cabedelo. Entregamos apenas do Centro de Cabedelo até Camboinha." : OUT_OF_AREA_MESSAGE);
+    throw new Error(delivery.needsCity ? `Confirme se o endereço é em Cabedelo. Entregamos apenas ${descreverAreaDeEntrega(settings.deliveryAreas)}.` : mensagemForaDaArea(settings.deliveryAreas));
   }
   if (input.fulfillmentType === "DELIVERY" && (!input.deliveryAddress || !input.deliveryNumber || !input.deliveryNeighborhood)) throw new Error("Endereço de entrega incompleto.");
   const total = Number((normalizedItems.reduce((sum, item) => sum + item.subtotal, 0) + delivery.fee).toFixed(2));

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { getFullStoreStatus } from "@/lib/business-hours";
-import { DELIVERY_AREA_DESCRIPTION, DELIVERY_CITY, DELIVERY_FEES } from "@/lib/delivery";
+import { DELIVERY_CITY, descreverAreaDeEntrega, faixasDeEntrega } from "@/lib/delivery";
 import { getDisponibilidade } from "@/lib/estoque-service";
 import { hasValidInternalAuthorization } from "@/lib/internal-auth";
 import { buildStoreInfo, describeWeeklyHours } from "@/lib/whatsapp-schedule";
@@ -23,7 +23,7 @@ export async function GET(request: Request) {
     estoque: disponibilidade.limites ? { esgotados: disponibilidade.unavailableFlavors, livres: disponibilidade.limites } : null,
     allowMultipleOrdersPerSlot: settings.allowMultipleOrdersPerSlot,
     weekly: describeWeeklyHours(settings.operationSchedule),
-    deliveryArea: `Entregamos apenas ${DELIVERY_AREA_DESCRIPTION} (${DELIVERY_CITY}). Fora dessa área, só retirada.`,
-    deliveryFees: DELIVERY_FEES.map(({ label, fee, neighborhoods }) => ({ area: label, fee, neighborhoods })),
+    deliveryArea: `Entregamos apenas ${descreverAreaDeEntrega(settings.deliveryAreas)} (${DELIVERY_CITY}). Fora dessa área, só retirada.`,
+    deliveryFees: faixasDeEntrega(settings.deliveryAreas).map(({ label, fee, neighborhoods }) => ({ area: label, fee, neighborhoods })),
   });
 }

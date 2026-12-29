@@ -9,6 +9,7 @@ import {
   pruneOverrides,
   type OperationSchedule,
 } from "@/lib/site-config";
+import { normalizarBairros, validarBairros, type BairroEntrega } from "@/lib/delivery";
 import { normalizeStoreSiteTheme, type StoreSiteTheme } from "@/lib/site-theme";
 
 export async function GET(req: Request) {
@@ -33,6 +34,7 @@ export async function GET(req: Request) {
     return NextResponse.json({
       ...settings,
       operationSchedule: normalizeOperationSchedule(settings.operationSchedule),
+      deliveryAreas: normalizarBairros(settings.deliveryAreas),
     });
   } catch (error) {
     console.error("GET /api/manhia/configuracoes error", error);
@@ -57,6 +59,7 @@ export async function PATCH(req: Request) {
       siteTheme?: StoreSiteTheme;
       featuredProductId?: string | null;
       motorcycleCourierPhone?: string | null;
+      deliveryAreas?: unknown;
     } | null;
 
     if (!body || typeof body !== "object") {
@@ -71,6 +74,7 @@ export async function PATCH(req: Request) {
       siteTheme?: StoreSiteTheme;
       featuredProductId?: string | null;
       motorcycleCourierPhone?: string | null;
+      deliveryAreas?: BairroEntrega[];
     } = {};
 
     if (typeof body.isOpen === "boolean") {
@@ -109,6 +113,12 @@ export async function PATCH(req: Request) {
       patch.motorcycleCourierPhone = null;
     }
 
+    if (body.deliveryAreas !== undefined) {
+      const lista = validarBairros(body.deliveryAreas);
+      if ("erro" in lista) return NextResponse.json({ error: lista.erro }, { status: 400 });
+      patch.deliveryAreas = lista.bairros;
+    }
+
     const settings = await prisma.storeSettings.upsert({
       where: { id: "singleton" },
       update: patch,
@@ -121,12 +131,14 @@ export async function PATCH(req: Request) {
         siteTheme: patch.siteTheme ?? "PADRAO",
         featuredProductId: patch.featuredProductId ?? null,
         motorcycleCourierPhone: patch.motorcycleCourierPhone ?? null,
+        deliveryAreas: patch.deliveryAreas,
       },
     });
 
     return NextResponse.json({
       ...settings,
       operationSchedule: normalizeOperationSchedule(settings.operationSchedule),
+      deliveryAreas: normalizarBairros(settings.deliveryAreas),
     });
   } catch (error) {
     console.error("PATCH /api/manhia/configuracoes error", error);

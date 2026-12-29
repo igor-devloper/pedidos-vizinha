@@ -198,7 +198,7 @@ export const TOOL_DECLARATIONS = [
   {
     name: "definir_entrega",
     description:
-      "Define entrega ou retirada. A entrega só vale do Centro de Cabedelo até Camboinha (Camalaú incluído); fora disso é SÓ retirada (a ferramenta recusa e você oferece retirada). Passe só o que o cliente ESCREVEU: o que ele não disse fica em branco e você pergunta (se ele só disse 'entrega', mande apenas tipo). Em entrega, informe rua, número, bairro e, quando o bairro for 'Centro', a cidade (referência é opcional; use 'Sem referência' se o cliente disser que não tem). Devolve a taxa de entrega do bairro.",
+      "Define entrega ou retirada. A entrega só vale nos bairros de ENTREGA dos DADOS DA LOJA; fora disso é SÓ retirada. Quem decide é a ferramenta: chame com o bairro que o cliente disse e só diga que não entregamos se ela recusar. Passe só o que o cliente ESCREVEU: o que ele não disse fica em branco e você pergunta (se ele só disse 'entrega', mande apenas tipo). Em entrega, informe rua, número, bairro e, quando o bairro for 'Centro', a cidade (referência é opcional; use 'Sem referência' se o cliente disser que não tem). Devolve a taxa de entrega do bairro.",
     parameters: {
       type: "OBJECT",
       properties: {
@@ -497,7 +497,7 @@ async function setFulfillment(input: Record<string, unknown>, deps: ToolDeps): P
             ok: false,
             erro: `Não entregamos em ${bairro}${cidade ? ` (${cidade})` : ""}. ${area}`,
             instrucao:
-              "Explique com gentileza que a entrega é só do Centro de Cabedelo até Camboinha e ofereça RETIRADA. Se o cliente aceitar, chame definir_entrega com tipo=retirada. Nunca combine entrega fora da área nem taxa especial.",
+              "Explique com gentileza até onde entregamos e ofereça RETIRADA. Se o cliente aceitar, chame definir_entrega com tipo=retirada. Nunca combine entrega fora da área nem taxa especial.",
           };
     }
     taxa = feeText(check.fee);

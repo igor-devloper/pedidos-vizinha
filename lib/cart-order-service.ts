@@ -8,6 +8,7 @@ import { prisma } from "@/lib/db";
 import { createMercadoPagoPreference } from "@/lib/mercado-pago";
 import { getStatusAuditEvent, recordOrderEvent } from "@/lib/order-audit";
 import { calculatePaymentAmounts, formatCurrency } from "@/lib/pedidos";
+import { getBairrosDeEntrega } from "@/lib/business-hours";
 import { getDeliveryFee, type FulfillmentType } from "@/lib/delivery";
 import { sendCartOrderToPrintService } from "@/lib/print-service";
 import { BUSINESS_INFO } from "@/lib/site-config";
@@ -672,7 +673,13 @@ export async function editCartOrder({
   const neighborhood = deliveryNeighborhood?.trim() || "";
   const reference = deliveryReference?.trim() || "";
   if (isDelivery && (!address || !neighborhood || reference.length < 3)) throw new Error("Informe endereço, bairro e referência para a entrega.");
-  const delivery = isDelivery ? getDeliveryFee(neighborhood) : { fee: 0, agreed: true };
+  // Mesmo bairro: fica a taxa combinada na venda, mesmo que o preço tenha mudado nas Configurações.
+  const mesmoBairro = current.fulfillmentType === "DELIVERY" && current.deliveryFeeAgreed && current.deliveryNeighborhood?.trim() === neighborhood;
+  const delivery = !isDelivery
+    ? { fee: 0, agreed: true }
+    : mesmoBairro
+      ? { fee: Number(current.deliveryFee), agreed: true }
+      : getDeliveryFee(neighborhood, undefined, await getBairrosDeEntrega());
   const totalAmount = Number((normalizedItems.reduce((sum, item) => sum + item.subtotal, 0) + delivery.fee).toFixed(2));
   const scheduledMatch = scheduledAt.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/);
   if (!scheduledMatch) throw new Error("Informe uma data e hora válidas para retirada/entrega.");
