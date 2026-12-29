@@ -34,6 +34,9 @@ const SYNONYMS: Record<string, string> = {
   coxinhinha: "coxinha",
   bolinho: "bolinha",
   bolinhas: "bolinha",
+  empadinha: "empada",
+  enrolado: "enroladinho",
+  risolinho: "risole",
   assado: "forno",
   assada: "forno",
 };
@@ -109,7 +112,19 @@ const isSubset = (small: string[], large: string[]) => small.every((word) => lar
 /** Palavras do cliente em sequência no início do nome da opção ("cento" → "Cento Tradicional"). */
 const isPrefix = (small: string[], large: string[]) => small.every((word, index) => large[index] === word);
 
-export function matchName(input: string, options: string[]): NameMatch {
+/** Outros nomes de cada opção, do catálogo de sabores do painel ("Pastel frito" → "Pastel de carne"). */
+export type FlavorAliases = Record<string, string[]>;
+
+const sameWords = (a: string[], b: string[]) => a.length === b.length && isSubset(a, b);
+
+export function matchName(input: string, options: string[], aliases: FlavorAliases = {}): NameMatch {
+  // 0) nome igual a um apelido cadastrado: é esse, sem perguntar.
+  const typed = tokenize(input);
+  if (typed.length && !options.some((option) => sameWords(typed, tokenize(option)))) {
+    const known = options.filter((option) => aliases[option]?.some((alias) => sameWords(typed, tokenize(alias))));
+    if (known.length === 1) return { status: "match", option: known[0] };
+  }
+
   const direct = matchWords(input, options, new Set());
   if (direct.status !== "none") return direct;
 
@@ -160,12 +175,12 @@ export type FlavorProblem =
   | { input: string; kind: "ambiguous"; options: string[] };
 
 /** Resolve a lista de sabores do cliente para os nomes exatos das opções, somando repetidos. */
-export function resolveFlavors(requests: FlavorRequest[], options: string[]) {
+export function resolveFlavors(requests: FlavorRequest[], options: string[], aliases?: FlavorAliases) {
   const resolved = new Map<string, ResolvedFlavor>();
   const problems: FlavorProblem[] = [];
 
   for (const request of requests) {
-    const match = matchName(request.sabor, options);
+    const match = matchName(request.sabor, options, aliases);
     if (match.status === "match") {
       const current = resolved.get(match.option);
       const quantidade = Math.floor(Number(request.quantidade) || 0);

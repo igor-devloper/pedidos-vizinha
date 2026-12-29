@@ -1,4 +1,5 @@
 import { db } from "./db.js";
+import { flavorAliases } from "./agent/flavor-check.js";
 import { isFlavorUnavailable, normalizeUnavailableFlavors, productFlavorNames } from "./flavor-availability.js";
 import { logger } from "./logger.js";
 
@@ -22,6 +23,8 @@ export type ProductRecord = {
   allowsMultiple: boolean | null;
   /** Sabores deste produto que acabaram hoje (grade do painel). */
   saboresIndisponiveis: string[];
+  /** Outros nomes de cada sabor, do catálogo do painel. */
+  saboresApelidos: Record<string, string[]>;
 };
 
 export type StoreSettingsRecord = {
@@ -78,6 +81,18 @@ export async function getUnavailableFlavors() {
   }
 }
 
+/** Catálogo de sabores do painel. Falha de leitura = sem apelidos (não derruba o atendimento). */
+async function getFlavorNames() {
+  if (!db) return [] as string[][];
+  try {
+    const result = await db.query<{ nome: string; apelidos: string[] | null }>(`SELECT nome, apelidos FROM "Sabor"`);
+    return result.rows.map((row) => [row.nome, ...(row.apelidos ?? [])]);
+  } catch (error) {
+    logger.warn({ error }, "Could not read flavor aliases; using only the product names");
+    return [] as string[][];
+  }
+}
+
 export async function listActiveProducts() {
   if (!db) {
     logger.warn("DATABASE_URL not configured for products; Gemini product context unavailable");
@@ -106,10 +121,11 @@ export async function listActiveProducts() {
       `
     );
 
-    const unavailable = await getUnavailableFlavors();
+    const [unavailable, catalog] = await Promise.all([getUnavailableFlavors(), getFlavorNames()]);
     return result.rows.map((row) => ({
       ...row,
       saboresIndisponiveis: productFlavorNames(row).filter((name) => isFlavorUnavailable(name, unavailable)),
+      saboresApelidos: flavorAliases(row.saboresSugeridos ?? [], catalog),
     }));
   } catch (error) {
     logger.error({ error }, "Failed to load products for sales agent");

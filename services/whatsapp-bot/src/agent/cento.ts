@@ -1,7 +1,7 @@
 // "Um cento" é sempre 100 e "meio cento" é sempre 50, não importa o lote do produto no cadastro.
 // O modelo só diz a palavra que o cliente usou; a conta é daqui.
 
-import { matchName, stripAccents, tokenize } from "./name-matching.js";
+import { matchName, stripAccents, tokenize, type FlavorAliases } from "./name-matching.js";
 
 export const QUANTITY_KINDS = ["unidades", "centos", "meios_centos", "porcoes"] as const;
 /** "lotes" é o nome antigo; o modelo ainda pode mandar por causa do histórico. */
@@ -42,14 +42,14 @@ export function unitsFromCento(message: string): number | null {
 }
 
 /** Sabores que o cliente listou na mensagem. Vazio se houver negação, troca ou pergunta. */
-export function flavorsInMessage(message: string, options: string[]) {
+export function flavorsInMessage(message: string, options: string[], aliases?: FlavorAliases) {
   const text = plain(message);
   if (/\?|\b(nao|sem|tir\w*|troc\w*|vez|ou|menos|acabou)\b/.test(text)) return [];
   const found = new Set<string>();
   for (const part of text.split(/[\n•·,;:|/+]|\s+e\s+/)) {
     const words = tokenize(part.replace(/\d+/g, " "));
     if (!words.length || words.length > 6) continue;
-    const match = matchName(part.replace(/\d+/g, " "), options);
+    const match = matchName(part.replace(/\d+/g, " "), options, aliases);
     if (match.status === "match" && words.includes(tokenize(match.option)[0])) found.add(match.option);
   }
   return [...found];

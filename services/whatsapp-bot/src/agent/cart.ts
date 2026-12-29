@@ -24,6 +24,8 @@ export type AgentProduct = {
   saboresSugeridos: string[];
   /** Subconjunto de saboresSugeridos (ou itens do combo) que acabou hoje. Não pode ser vendido. */
   saboresIndisponiveis?: string[];
+  /** Apelidos dos sabores, do catálogo do painel. */
+  saboresApelidos?: Record<string, string[]>;
   /** Máximo que ainda dá para vender de cada sabor (controle de estoque). Ausente = sem limite. */
   saboresLivres?: Record<string, number>;
   comboItens: unknown;
@@ -272,18 +274,18 @@ export function setLine(products: AgentProduct[], lines: CartLine[], args: SetLi
     selectedItems = [];
   } else if (args.sabores !== undefined) {
     const requests = args.sabores.filter((entry) => entry && String(entry.sabor || "").trim());
-    const { resolved, problems } = resolveFlavors(requests, product.saboresSugeridos);
+    const { resolved, problems } = resolveFlavors(requests, product.saboresSugeridos, product.saboresApelidos);
     if (problems.length) {
       const unknown = problems.filter((problem) => problem.kind === "none");
       const ambiguous = problems.filter((problem) => problem.kind === "ambiguous");
       return {
         ok: false,
         erro: [
-          ...unknown.map((problem) => `Não temos "${problem.input}" em ${product.nome}.`),
+          ...unknown.map((problem) => `Não reconheci "${problem.input}" em ${product.nome}.`),
           ...ambiguous.map((problem) => `"${problem.input}" pode ser: ${problem.kind === "ambiguous" ? problem.options.join(" ou ") : ""}.`),
           `Sabores de ${product.nome} hoje: ${product.saboresSugeridos.filter((name) => !isFlavorUnavailable(name, soldOutToday)).join(", ")}.`,
         ].join(" "),
-        sugestoes: ["Peça ao cliente para escolher entre os sabores disponíveis, sem inventar."],
+        sugestoes: ["Se algum sabor da lista for o mesmo salgado com outro nome, chame de novo com o nome da lista. Se não for, pergunte ao cliente o que ele quer no lugar e espere a resposta: nunca escolha por ele."],
       } satisfies CartFailure;
     }
 
