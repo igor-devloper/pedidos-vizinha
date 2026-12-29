@@ -35,12 +35,7 @@ export function buildHumanHandoffMessage() {
 export function buildDeliveryMessage(cardapioUrl: string) {
   return formatWhatsAppMessage([
     "🛵 *Sim, fazemos entregas!*",
-    [
-      "📍 *Taxas por região:*",
-      "• Centro de Cabedelo, Camalaú, Ponta de Matos, Vila São João e Jardim Manguinhos — *R$ 5,00*",
-      "• Camboinha I, II e III — *R$ 8,00*",
-    ],
-    "Entregamos *apenas do Centro de Cabedelo até Camboinha*. Para outros bairros, só retirada.",
+    "Entregamos *apenas em bairros de Cabedelo*, e a taxa depende do bairro. O site mostra o valor assim que você põe o endereço. Para outros bairros, só retirada.",
     [
       "Faça o pedido pelo nosso site e escolha *Entrega* no carrinho:",
       cardapioUrl,

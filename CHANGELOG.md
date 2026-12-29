@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-29 - Bairros de entrega no painel
+
+- **Painel > Configurações > Bairros e preços**: a Vizinha adiciona, tira e muda o preço de cada bairro. Site e bot usam a mesma lista (`StoreSettings.deliveryAreas`; vazio = padrão de `lib/delivery.ts`).
+- Entraram Santa Catarina, Monte Castelo, Formosa, Jardim Brasília e Areia Dourada (R$ 5).
+- Editar um pedido sem trocar o bairro mantém a taxa da venda.
+- Migração: `20261229150000_bairros_de_entrega` (aplicar antes de publicar).
+
 ## 2026-12-29 - WhatsApp: sabor só o que o cliente pediu
 
 - "Empadinha" é empada, e os apelidos do catálogo de salgados ("Pastel de carne" = Pastel frito) valem no WhatsApp.

@@ -6,6 +6,7 @@ import {
   normalizeOperationSchedule,
   type BusinessScheduleByWeekday,
 } from "@/lib/site-config";
+import { normalizarBairros } from "@/lib/delivery";
 import { normalizeUnavailableFlavors } from "@/lib/flavor-availability";
 import { normalizeStoreSiteTheme } from "@/lib/site-theme";
 
@@ -135,6 +136,12 @@ export async function getStoreSettings() {
   });
 }
 
+/** Bairros de entrega com a taxa de cada um (Painel > Configurações > Entregas). */
+export async function getBairrosDeEntrega() {
+  const row = await prisma.storeSettings.findUnique({ where: { id: "singleton" }, select: { deliveryAreas: true } });
+  return normalizarBairros(row?.deliveryAreas);
+}
+
 /** Sabores que acabaram hoje (grade do painel). Lista vazia = tudo disponível. */
 export async function getUnavailableFlavors() {
   const row = await prisma.storeSettings.findUnique({
@@ -162,6 +169,7 @@ export async function getFullStoreStatus(now = new Date()) {
       unavailableFlavors: settings.unavailableFlavors,
       siteTheme: normalizeStoreSiteTheme(settings.siteTheme),
       featuredProductId: settings.featuredProductId,
+      deliveryAreas: normalizarBairros(settings.deliveryAreas),
       message: "A loja está fechada no momento. Volte em breve!",
       closedByOwner: true,
     };
@@ -175,6 +183,7 @@ export async function getFullStoreStatus(now = new Date()) {
     unavailableFlavors: settings.unavailableFlavors,
     siteTheme: normalizeStoreSiteTheme(settings.siteTheme),
     featuredProductId: settings.featuredProductId,
+    deliveryAreas: normalizarBairros(settings.deliveryAreas),
     message: hoursStatus.isOpen
       ? hoursStatus.message
       : "A loja está aberta para receber encomendas.",

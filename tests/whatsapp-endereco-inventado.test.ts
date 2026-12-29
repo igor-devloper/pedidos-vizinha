@@ -17,7 +17,7 @@ function harness(falas: string[]) {
   return { get draft() { return draft; }, run: (args: object) => executeTool("definir_entrega", { tipo: "entrega", ...args }, deps) };
 }
 
-test("caso da Alessandra: só disse entrega, nada do endereço é anotado e o bot pergunta", async () => {
+test("caso real: só disse entrega, nada do endereço é anotado e o bot pergunta", async () => {
   const h = harness(conversa);
   const result = await h.run({ rua: "Centro", numero: "s/n", bairro: "Centro", cidade: "Cabedelo", referencia: "Sem referência" });
   assert.equal(result.ok, true);
@@ -28,11 +28,11 @@ test("caso da Alessandra: só disse entrega, nada do endereço é anotado e o bo
 });
 
 test("endereço dela, sem bairro: guarda rua, número e referência e pergunta só o bairro", () => {
-  const { kept, invented } = check([...conversa, "Endereço \nRua Antônio Moreira Cardoso n 19\nRua do colégio alteza  (antigo hebreus?\nEntrega no mercadinho martins"],
-    { rua: "Rua Antônio Moreira Cardoso", numero: "19", bairro: "Centro", referencia: "Mercadinho Martins, próximo ao Colégio Alteza (antigo Hebreus)" });
+  const { kept, invented } = check([...conversa, "Endereço \nRua Severino Almeida Barbosa n 27\nRua do colégio girassol  (antigo primavera?\nEntrega no mercadinho ipê"],
+    { rua: "Rua Severino Almeida Barbosa", numero: "27", bairro: "Centro", referencia: "Mercadinho Ipê, próximo ao Colégio Girassol (antigo Primavera)" });
   assert.deepEqual(invented, ["bairro"]);
-  assert.equal(kept.numero, "19");
-  assert.match(kept.referencia, /Martins/);
+  assert.equal(kept.numero, "27");
+  assert.match(kept.referencia, /Ipê/);
 });
 
 test("endereços de verdade passam, com erro de digitação, sem número e por extenso", () => {

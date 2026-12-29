@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { DELIVERY_FEES } from "../lib/delivery";
+import { BAIRROS_PADRAO, faixasDeEntrega } from "../lib/delivery";
 import { buildStoreInfo, checkSchedule, describeWeeklyHours } from "../lib/whatsapp-schedule";
 import { type AgentProduct } from "../services/whatsapp-bot/src/agent/cart.js";
 import type { SiteApi } from "../services/whatsapp-bot/src/agent/site-api.js";
@@ -46,7 +46,7 @@ function harness(overrides: { products?: AgentProduct[]; draft?: Partial<DraftSt
         ...base,
         allowMultipleOrdersPerSlot: false,
         weekly: describeWeeklyHours(),
-        deliveryFees: DELIVERY_FEES.map(({ label, fee, neighborhoods }) => ({ area: label, fee, neighborhoods: [...neighborhoods] })),
+        deliveryFees: faixasDeEntrega(BAIRROS_PADRAO).map(({ label, fee, neighborhoods }) => ({ area: label, fee, neighborhoods: [...neighborhoods] })),
       };
     },
     async checkSchedule(iso) {

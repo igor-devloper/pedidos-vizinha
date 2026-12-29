@@ -1,6 +1,6 @@
 import { stripAccents } from "./name-matching.js";
 
-// Mesma regra de lib/delivery.ts do site (fonte da lista de bairros: /api/internal/store-info).
+// Mesma regra de lib/delivery.ts do site (a lista de bairros vem das Configurações do painel, por /api/internal/store-info).
 // O site revalida na hora do resumo e do pedido, então esta cópia só serve para o bot recusar cedo.
 
 export type DeliveryAreaFee = { area: string; fee: number; neighborhoods: string[] };
@@ -22,32 +22,36 @@ export function checkDeliveryArea(fees: DeliveryAreaFee[], neighborhood: string,
   if (!target) return outside;
   if (cityText && !cityText.includes(CITY)) return outside;
 
-  for (const area of fees) {
-    for (const name of area.neighborhoods) {
-      const normalizedName = normalize(name);
-      if (!new RegExp(`(^|[^a-z0-9])${escapeRegExp(normalizedName)}([^a-z0-9]|$)`).test(target)) continue;
-
-      const hasCity = cityText.includes(CITY) || target.includes(CITY);
-      if (NEEDS_CITY.has(normalizedName) && !hasCity) return { ...outside, needsCity: true };
-      return { covered: true, fee: area.fee, needsCity: false };
-    }
+  // O nome mais comprido vence: "Jardim Camboinha" pode ter taxa diferente de "Camboinha".
+  const match = fees
+    .flatMap((area) => area.neighborhoods.map((name) => ({ fee: area.fee, name: normalize(name) })))
+    .filter(({ name }) => new RegExp(`(^|[^a-z0-9])${escapeRegExp(name)}([^a-z0-9]|$)`).test(target))
+    .sort((a, b) => b.name.length - a.name.length)[0];
+  if (match) {
+    const hasCity = cityText.includes(CITY) || target.includes(CITY);
+    if (NEEDS_CITY.has(match.name) && !hasCity) return { ...outside, needsCity: true };
+    return { covered: true, fee: match.fee, needsCity: false };
   }
 
   return outside;
 }
 
 /**
- * Área de entrega própria do bot (espelho de lib/delivery.ts do site, conferido por teste). Vale quando o site
+ * Área de entrega própria do bot (espelho da lista padrão de lib/delivery.ts, conferido por teste). Vale quando o site não responde ou
  * ainda é uma versão antiga e manda a lista de bairros de antes: a regra "só do Centro de Cabedelo até Camboinha"
  * não pode depender do deploy do site.
  */
 export const LOCAL_DELIVERY_FEES: DeliveryAreaFee[] = [
   {
-    area: "Centro, Camalaú, Ponta de Matos a Jardim Manguinhos",
+    area: "Centro, Santa Catarina, Ponta de Matos, Monte Castelo, Formosa, Camalaú, Vila São João, Jardim Brasília, Jardim Manguinhos e Areia Dourada",
     fee: 5,
-    neighborhoods: ["Ponta de Matos", "Jardim Manguinhos", "J. Manguinhos", "Vila São João", "Vila Sao Joao", "Centro", "Manguinhos", "Camalaú", "Camalau"],
+    neighborhoods: [
+      "Centro", "Santa Catarina", "Ponta de Matos", "Monte Castelo", "Formosa", "Camalaú", "Vila São João",
+      "Jardim Brasília", "Jd Brasília", "Jd. Brasília", "J. Brasília",
+      "Jardim Manguinhos", "Jd Manguinhos", "Jd. Manguinhos", "J. Manguinhos", "Manguinhos", "Areia Dourada",
+    ],
   },
-  { area: "Camboinha I, II e III", fee: 8, neighborhoods: ["Camboinha", "Camboinha I", "Camboinha II", "Camboinha III"] },
+  { area: "Camboinha e Jardim Camboinha", fee: 8, neighborhoods: ["Camboinha", "Jardim Camboinha", "Jd Camboinha", "Jd. Camboinha", "J. Camboinha"] },
 ];
 
 /** Lista de bairros a usar: a do site quando ele já é a versão nova (informa `deliveryArea`), senão a do bot. */

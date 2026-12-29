@@ -168,6 +168,7 @@ export default async function PedidoPage({
           message: businessStatus.message,
           minimumLeadHours: businessStatus.minimumLeadHours,
           operationSchedule: businessStatus.operationSchedule,
+          deliveryAreas: businessStatus.deliveryAreas,
         }}
       />
     </div>

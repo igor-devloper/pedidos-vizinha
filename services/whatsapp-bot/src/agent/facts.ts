@@ -52,7 +52,7 @@ export function buildFacts(options: {
   // A lista tem grafias sem acento só para o casamento; na conversa basta uma de cada.
   const delivery = options.deliveryFees.map((area) => {
     const names = area.neighborhoods.filter(
-      (name, index, all) => all.findIndex((other) => normalize(other) === normalize(name)) === index,
+      (name, index, all) => !/^(jd|j)\b/i.test(name) && all.findIndex((other) => normalize(other) === normalize(name)) === index,
     );
     return `- ${feeText(area.fee)}: ${names.join(", ")}`;
   });
@@ -93,9 +93,11 @@ export function findUnknownStreets(reply: string, knownTexts: string[]) {
 
 /** Bairro atendido citado pelo cliente nesta mensagem, ou null. */
 export function mentionedDeliveryArea(message: string, fees: DeliveryAreaFee[]) {
-  const check = checkDeliveryArea(fees, message);
+  // "Travessa Santa Catarina, Camboinha": nome de rua não é bairro.
+  const places = message.replace(/\b(rua|r\.|avenida|av\.?|travessa|tv\.?|pra[cç]a|loteamento|condom[ií]nio|edif[ií]cio)\s+[^,\n\d]+/gi, " ");
+  const check = checkDeliveryArea(fees, places);
   if (!check.covered) return null;
-  const target = normalize(message);
+  const target = normalize(places);
   const name = fees
     .flatMap((area) => area.neighborhoods)
     .filter((neighborhood) => target.includes(normalize(neighborhood)))
