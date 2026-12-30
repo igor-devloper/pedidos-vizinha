@@ -24,7 +24,7 @@ function pedido(
     pagamento: { forma: "Pix", percentual: 100, total: 50, pago: 50, pagoComTaxa: 50.5, cobrado: 50, cobradoComTaxa: 50.5, taxaPercentual: 1, saldo: dados.saldo ?? 0, segundaMetade: dados.saldo ?? 0, saldoPagoEm: null, saldoManual: false, cobrancaSaldoEm: null, cupom: null },
     itens: [{ id: `i${id}`, produtoId: null, nome: "Cento de salgados", nomeNaVenda: null, quantidade: unidades, unidades, precoUnitario: 1, subtotal: 50, sabores }],
     avisos: { cliente: null, loja: null, pronto: null, motoboy: null, impresso: null },
-    provisao: { valor: 0, repassadaEm: null },
+    provisao: { pendente: 0, transferida: 0 },
   };
 }
 

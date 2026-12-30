@@ -63,20 +63,56 @@ export function pagamentoDoPedido(input: {
   };
 }
 
-type OrderComItens = Order & { items: OrderItem[] };
+/** Quanto da provisão falta sair. Pedido cancelado não conta: o dinheiro volta para o cliente. */
+function provisaoDoPedido(status: StatusPainel, provisao: number, transferida: number) {
+  const vale = status !== "PENDENTE" && status !== "CANCELADO";
+  return { pendente: vale ? Math.max(0, centavos(provisao - transferida)) : 0, transferida };
+}
 
-export function orderParaPainel(order: OrderComItens, padrao: Padronizador): PedidoPainel {
+export const CAMPOS_VALORES_ORDER = {
+  id: true, status: true, totalAmount: true, paymentMethod: true, chargedAmount: true,
+  saldoTotalCobrado: true, saldoPagoAt: true, provisionAmount: true, provisionTransferred: true,
+} as const;
+
+export function valoresDoOrder(order: Pick<Order, keyof typeof CAMPOS_VALORES_ORDER>) {
   const status = ORDER_STATUS[order.status];
-  const total = Number(order.totalAmount);
-  const valores = pagamentoDoPedido({
+  const { pagamento, provisao } = pagamentoDoPedido({
     status,
     provisao: Number(order.provisionAmount),
-    total,
+    total: Number(order.totalAmount),
     metodo: order.paymentMethod,
     cobrado: Number(order.chargedAmount),
     saldoCobrado: order.saldoTotalCobrado === null ? null : Number(order.saldoTotalCobrado),
     saldoPagoEm: order.saldoPagoAt,
   });
+  return { pagamento, provisao: provisaoDoPedido(status, provisao, Number(order.provisionTransferred)) };
+}
+
+export const CAMPOS_VALORES_PEDIDO = {
+  id: true, status: true, subtotal: true, metodoPagamento: true, totalCobrado: true,
+  saldoTotalCobrado: true, saldoPagoAt: true, provisionAmount: true, provisionTransferred: true,
+} as const;
+
+export function valoresDoPedido(pedido: Pick<Pedido, keyof typeof CAMPOS_VALORES_PEDIDO>) {
+  const status = PEDIDO_STATUS[pedido.status];
+  const { pagamento, provisao } = pagamentoDoPedido({
+    status,
+    provisao: Number(pedido.provisionAmount),
+    total: Number(pedido.subtotal),
+    metodo: pedido.metodoPagamento,
+    cobrado: Number(pedido.totalCobrado),
+    saldoCobrado: pedido.saldoTotalCobrado === null ? null : Number(pedido.saldoTotalCobrado),
+    saldoPagoEm: pedido.saldoPagoAt,
+  });
+  return { pagamento, provisao: provisaoDoPedido(status, provisao, Number(pedido.provisionTransferred)) };
+}
+
+type OrderComItens = Order & { items: OrderItem[] };
+
+export function orderParaPainel(order: OrderComItens, padrao: Padronizador): PedidoPainel {
+  const status = ORDER_STATUS[order.status];
+  const total = Number(order.totalAmount);
+  const valores = valoresDoOrder(order);
   return {
     chave: `c:${order.id}`,
     id: order.id,
@@ -135,7 +171,7 @@ export function orderParaPainel(order: OrderComItens, padrao: Padronizador): Ped
       motoboy: iso(order.notifiedCourierAt),
       impresso: iso(order.impressoAutomaticamenteAt),
     },
-    provisao: { valor: valores.provisao, repassadaEm: iso(order.provisionTransferredAt) },
+    provisao: valores.provisao,
   };
 }
 
@@ -146,15 +182,7 @@ export function pedidoSimplesParaPainel(pedido: PedidoComItens, padrao: Padroniz
   const sabores = padrao.itens(pedido.itens);
   const nome = nomeDoProduto(pedido.produtoNomeSnapshot);
   const total = Number(pedido.subtotal);
-  const valores = pagamentoDoPedido({
-    status,
-    provisao: Number(pedido.provisionAmount),
-    total,
-    metodo: pedido.metodoPagamento,
-    cobrado: Number(pedido.totalCobrado),
-    saldoCobrado: pedido.saldoTotalCobrado === null ? null : Number(pedido.saldoTotalCobrado),
-    saldoPagoEm: pedido.saldoPagoAt,
-  });
+  const valores = valoresDoPedido(pedido);
   return {
     chave: `s:${pedido.id}`,
     id: pedido.id,
@@ -201,7 +229,7 @@ export function pedidoSimplesParaPainel(pedido: PedidoComItens, padrao: Padroniz
       motoboy: null,
       impresso: iso(pedido.impressoAutomaticamenteAt),
     },
-    provisao: { valor: valores.provisao, repassadaEm: iso(pedido.provisionTransferredAt) },
+    provisao: valores.provisao,
   };
 }
 

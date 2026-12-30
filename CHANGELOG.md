@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-30 - Pix automático da provisão
+
+- Análise > Provisão envia os 10% por Pix, todo dia no horário escolhido, para a chave cadastrada, e registra sozinha o que saiu.
+- Desligado até cadastrar a chave Pix e um Pix de teste de R$ 1,00 chegar. Senha própria (`PROVISAO_PASSWORD`), limite por dia, histórico e aviso no WhatsApp da loja.
+- Um envio por vez. Sem certeza de que o Pix saiu, nada é reenviado: o painel pede para conferir o extrato.
+- Segunda metade paga depois da transferência não faz a primeira voltar a contar. Pedido cancelado sai da provisão.
+- Servidor do site: `MP_PAYOUTS_PRIVATE_KEY` (Ed25519, com a chave pública cadastrada pelo Mercado Pago) e `PROVISAO_PASSWORD`. Banco: aplicar `20261230160000_pix_provisao` antes de publicar.
+
 ## 2026-12-30 - Painel: valores sem a taxa do Mercado Pago
 
 - Recebido, falta receber, valores do pedido e provisão aparecem sem a taxa da forma de pagamento, que não é faturamento da loja. Nada muda no que o cliente paga.

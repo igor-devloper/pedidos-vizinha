@@ -50,7 +50,7 @@ async function internalFetch<T>(path: string, init: RequestInit = {}): Promise<T
     const response = await fetch(`${config.appUrl}${path}`, {
       ...init,
       headers: { "content-type": "application/json", authorization: `Bearer ${key}`, ...init.headers },
-      signal: AbortSignal.timeout(20_000),
+      signal: init.signal ?? AbortSignal.timeout(20_000),
     });
     lastStatus = response.status;
     if (response.status === 401) continue;
@@ -59,6 +59,9 @@ async function internalFetch<T>(path: string, init: RequestInit = {}): Promise<T
   }
   throw new Error(`Site recusou a chave interna (${lastStatus}) em ${path}`);
 }
+
+/** O site decide se há Pix da provisão para enviar ou conferir; o bot só dá o empurrão, porque está sempre ligado. */
+export const tocarProvisao = () => internalFetch<{ ok: boolean }>("/api/internal/provisao", { method: "POST", signal: AbortSignal.timeout(55_000) });
 
 let storeInfoCache: { at: number; value: StoreInfo } | null = null;
 

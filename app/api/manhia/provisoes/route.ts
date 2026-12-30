@@ -1,13 +1,17 @@
 import { NextResponse } from "next/server";
-import { isManhiaRequestAuthenticated } from "@/lib/admin-auth";
-import { prisma } from "@/lib/db";
 
+import { isManhiaRequestAuthenticated } from "@/lib/admin-auth";
+import { ErroProvisao, registrarTransferenciaManual } from "@/lib/provisao/envio";
+
+/** "Já transferi": registra uma transferência feita por fora. */
 export async function POST(req: Request) {
   if (!isManhiaRequestAuthenticated(req)) return NextResponse.json({ error: "Não autorizado." }, { status: 401 });
-  const transferredAt = new Date();
-  const [orders, pedidos] = await prisma.$transaction([
-    prisma.order.updateMany({ where: { provisionAmount: { gt: 0 }, provisionTransferredAt: null }, data: { provisionTransferredAt: transferredAt } }),
-    prisma.pedido.updateMany({ where: { provisionAmount: { gt: 0 }, provisionTransferredAt: null }, data: { provisionTransferredAt: transferredAt } }),
-  ]);
-  return NextResponse.json({ transferredAt: transferredAt.toISOString(), count: orders.count + pedidos.count });
+  try {
+    const envio = await registrarTransferenciaManual();
+    return NextResponse.json({ valor: Number(envio.valor) });
+  } catch (error) {
+    if (error instanceof ErroProvisao) return NextResponse.json({ error: error.message }, { status: 400 });
+    console.error("POST /api/manhia/provisoes error", error);
+    return NextResponse.json({ error: "Não foi possível registrar a transferência." }, { status: 500 });
+  }
 }

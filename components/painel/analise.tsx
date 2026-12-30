@@ -1,11 +1,10 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { toast } from "sonner";
 
-import { api, mensagemDeErro, usePainel } from "@/components/painel/painel-provider";
+import { usePainel } from "@/components/painel/painel-provider";
+import { Provisao } from "@/components/painel/provisao";
 import { Atalho, Bloco, Pagina } from "@/components/painel/ui";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { diaDeHoje, formatarHora, formatarReais, somarDias } from "@/lib/painel/formato";
 import { STATUS_LABEL, type PedidoPainel, type StatusPainel } from "@/lib/painel/tipos";
@@ -132,44 +131,6 @@ function Barras({ titulo, linhas, formatar }: { titulo: string; linhas: { nome: 
           ))}
         </dl>
       )}
-    </Bloco>
-  );
-}
-
-function Provisao() {
-  const { pedidos, recarregarPedidos, confirmar } = usePainel();
-  const [enviando, setEnviando] = useState(false);
-  const pendente = pedidos.reduce((soma, pedido) => soma + (pedido.provisao.repassadaEm ? 0 : pedido.provisao.valor), 0);
-  return (
-    <Bloco titulo="Provisão de 10%" descricao="Guardada de cada pagamento, sem a taxa, de todos os períodos, até você marcar que transferiu.">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-xl font-extrabold text-ink tabular-nums">{formatarReais(pendente)}</p>
-        <Button
-          variant="outline"
-          size="compact"
-          disabled={enviando || pendente <= 0}
-          onClick={async () => {
-            const sim = await confirmar({
-              titulo: `Marcar ${formatarReais(pendente)} como transferidos?`,
-              descricao: "Isso só registra que você já fez a transferência. O valor volta a contar do zero.",
-              acao: "Já transferi",
-            });
-            if (!sim) return;
-            setEnviando(true);
-            try {
-              await api("/api/manhia/provisoes", "POST");
-              await recarregarPedidos();
-              toast.success("Transferência registrada.");
-            } catch (erro) {
-              toast.error(mensagemDeErro(erro));
-            } finally {
-              setEnviando(false);
-            }
-          }}
-        >
-          Já transferi
-        </Button>
-      </div>
     </Bloco>
   );
 }

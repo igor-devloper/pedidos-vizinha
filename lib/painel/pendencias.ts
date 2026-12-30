@@ -1,4 +1,5 @@
 import { processPaidCartOrdersSideEffects, processReadyCartOrderBalanceCharges } from "@/lib/cart-order-service";
+import { rodadaDaProvisao } from "@/lib/provisao/envio";
 import { processPaidPedidosSideEffects, processReadyPedidoToleranceReminders } from "@/lib/pedido-service";
 
 const TAREFAS = {
@@ -6,6 +7,7 @@ const TAREFAS = {
   "saldo de pedido pronto": processReadyCartOrderBalanceCharges,
   "avisos de pedido simples": processPaidPedidosSideEffects,
   "lembrete de retirada": processReadyPedidoToleranceReminders,
+  "pix da provisão": rodadaDaProvisao,
 };
 
 let rodando: Promise<void> | null = null;
