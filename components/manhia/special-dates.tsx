@@ -221,7 +221,7 @@ export function SpecialDatesEditor({
 
         <div className="flex flex-col gap-1">
           <label htmlFor="special-note" className="text-sm font-semibold text-ink-muted">
-            Motivo (opcional, o bot repete para o cliente)
+            Motivo (o cliente vê no site e o bot repete)
           </label>
           <Input
             id="special-note"

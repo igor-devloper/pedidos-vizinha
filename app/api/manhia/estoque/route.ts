@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 
 import { isManhiaRequestAuthenticated } from "@/lib/admin-auth";
+import { cancelarAvisoVagas, liberarAvisoVagas } from "@/lib/aviso-vagas";
 import { carregarEstoque, salvarEstoque, type EstoquePainel } from "@/lib/estoque-service";
 import { faltaMigracao } from "@/lib/sabores-service";
 
@@ -32,4 +33,19 @@ export const GET = (req: Request) =>
     return carregarEstoque(ate ? diaSchema.parse(ate) : undefined);
   });
 
-export const PUT = (req: Request) => responder(req, async () => salvarEstoque(salvarSchema.parse(await req.json().catch(() => null))));
+export const PUT = (req: Request) =>
+  responder(req, async () => {
+    const dados = salvarSchema.parse(await req.json().catch(() => null));
+    const estoque = await salvarEstoque(dados);
+    // Só uma contagem nova libera os avisos; trocar a data ou o modo não.
+    if (!estoque.aviso || !dados.porEstoque || !dados.contagens.length) return estoque;
+    await liberarAvisoVagas();
+    return carregarEstoque();
+  });
+
+/** Cancela o aviso de vagas aos clientes. O que já saiu não volta. */
+export const DELETE = (req: Request) =>
+  responder(req, async () => {
+    await cancelarAvisoVagas();
+    return carregarEstoque();
+  });

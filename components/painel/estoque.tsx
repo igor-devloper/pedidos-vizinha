@@ -28,6 +28,7 @@ export function Estoque({ aoMudarEstoque }: { aoMudarEstoque: (semEstoque: strin
   const [erro, setErro] = useState<string | null>(null);
   const [rascunho, setRascunho] = useState<Rascunho>(VAZIO);
   const [salvando, setSalvando] = useState(false);
+  const [cancelando, setCancelando] = useState(false);
   const pedido = useRef(0);
   const ateRascunho = rascunho.ate;
 
@@ -96,6 +97,21 @@ export function Estoque({ aoMudarEstoque }: { aoMudarEstoque: (semEstoque: strin
       toast.error(mensagemDeErro(falha));
     } finally {
       setSalvando(false);
+    }
+  };
+
+  const cancelarAviso = async () => {
+    setCancelando(true);
+    try {
+      const resposta = await api<EstoquePainel>("/api/manhia/estoque", "DELETE");
+      pedido.current += 1;
+      // Mantém a tela como está; só o aviso muda.
+      setDados((atual) => (atual ? { ...atual, aviso: resposta.aviso } : resposta));
+      toast.success("Envio cancelado. Ninguém mais recebe o aviso.");
+    } catch (falha) {
+      toast.error(mensagemDeErro(falha));
+    } finally {
+      setCancelando(false);
     }
   };
 
@@ -199,6 +215,19 @@ export function Estoque({ aoMudarEstoque }: { aoMudarEstoque: (semEstoque: strin
             ) : null}
             {semContagem ? <Aviso>{semContagem === 1 ? "1 salgado sem quantidade fica" : `${semContagem} salgados sem quantidade ficam`} fora do site.</Aviso> : null}
           </>
+        ) : null}
+
+        {dados.aviso?.faltam ? (
+          <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-brand-soft px-3 py-2 text-sm text-ink">
+            <span className="min-w-0 flex-1 basis-56">
+              {dados.aviso.situacao === "AGUARDANDO"
+                ? `Ao salvar uma nova contagem, ${dados.aviso.faltam === 1 ? "1 cliente recebe" : `${dados.aviso.faltam} clientes recebem`} no WhatsApp o aviso de que abriu vaga, um a cada 2 minutos.`
+                : `Avisando os clientes que abriu vaga: ${dados.aviso.faltam === 1 ? "falta 1" : `faltam ${dados.aviso.faltam}`}. Um a cada 2 minutos.`}
+            </span>
+            <Button type="button" variant="outline" size="compact" disabled={cancelando} onClick={() => void cancelarAviso()}>
+              {cancelando ? "Cancelando…" : "Cancelar envio"}
+            </Button>
+          </div>
         ) : null}
 
         {mudou ? (

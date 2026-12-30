@@ -1,5 +1,6 @@
 import { Prisma } from "@prisma/client";
 
+import { lerAvisoVagas, type AvisoVagas } from "@/lib/aviso-vagas";
 import { getBusinessDateKey, getUnavailableFlavors } from "@/lib/business-hours";
 import { prisma } from "@/lib/db";
 import { calcularEstoque, EstoqueError, faltaNoEstoque, montarLimites, type LinhaEstoque, type PedidoNoEstoque } from "@/lib/estoque";
@@ -11,7 +12,7 @@ type Banco = Prisma.TransactionClient;
 const HORA = 3_600_000;
 const ID = "singleton";
 
-export type EstoquePainel = { porEstoque: boolean; ate: string; linhas: LinhaEstoque[] };
+export type EstoquePainel = { porEstoque: boolean; ate: string; linhas: LinhaEstoque[]; aviso: AvisoVagas | null };
 
 /** Com estoque contado, um Pix esquecido não pode segurar salgado o dia todo. */
 export const PIX_COM_ESTOQUE_MS = 2 * HORA;
@@ -93,8 +94,8 @@ export async function carregarEstoque(ate?: string): Promise<EstoquePainel> {
   const controle = await prisma.controleEstoque.findUnique({ where: { id: ID } });
   const dia = ate ?? controle?.ate ?? getBusinessDateKey(new Date());
   const desde = controle?.porEstoque && dia === controle.ate ? controle.desde : new Date();
-  const { linhas } = await calcular(prisma, { ate: dia, desde });
-  return { porEstoque: controle?.porEstoque ?? false, ate: dia, linhas };
+  const [{ linhas }, aviso] = await Promise.all([calcular(prisma, { ate: dia, desde }), lerAvisoVagas()]);
+  return { porEstoque: controle?.porEstoque ?? false, ate: dia, linhas, aviso };
 }
 
 export async function salvarEstoque(input: { porEstoque: boolean; ate: string; contagens: { nome: string; quantidade: number | null }[] }) {
