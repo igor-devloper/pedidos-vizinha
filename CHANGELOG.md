@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-12-30 - Aviso automático de vagas ao salvar o estoque
+
+- Uma lista de clientes que ouviram "encerrado" fica esperando. Ao salvar uma nova contagem, o bot avisa um por vez, a cada 2 minutos, com os salgados livres naquele momento.
+- Não recebe quem já tem pedido ou já voltou a falar. Espera se a Vizinha está na conversa, se o dia está fechado ou fora das 8h às 22h. Dá para cancelar na tela do estoque.
+
+## 2026-12-30 - Site explica por que a data não pode ser escolhida
+
+- Ao escolher um dia fechado, o site mostra o motivo cadastrado na data especial e o próximo dia com atendimento. Antes, voltava sozinho para outra data.
+- Também explica folga da semana, loja pausada hoje, antecedência e dia sem horário. Os próximos dias aparecem mesmo depois de um recesso de um mês.
+
 ## 2026-12-30 - Estoque: só o que falta
 
 - A coluna "Encomendado" virou "Falta fazer" e não soma mais o que já ficou pronto ou foi entregue.

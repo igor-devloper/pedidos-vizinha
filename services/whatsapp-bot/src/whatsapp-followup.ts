@@ -1,3 +1,4 @@
+import { enviarProximoAviso } from "./aviso-vagas-fila.js";
 import { applyStock, type AgentProduct } from "./agent/cart.js";
 import { createSiteApi, tocarProvisao } from "./agent/site-api.js";
 import { config } from "./config.js";
@@ -87,6 +88,25 @@ async function runReminders() {
   }
 }
 
+let avisoRunning = false;
+
+async function runAvisoVagas() {
+  if (avisoRunning) return;
+  avisoRunning = true;
+  try {
+    const saiu = await enviarProximoAviso({
+      info: () => site.storeInfo(true),
+      catalogo: () => listActiveProducts() as Promise<AgentProduct[]>,
+      enviar: (instanceId, remoteJid, texto) => instanceManager.sendText(instanceId, remoteJid, texto),
+    });
+    if (saiu) logger.info("Vacancy notice sent");
+  } catch (error) {
+    logger.error({ error }, "Vacancy notice round failed");
+  } finally {
+    avisoRunning = false;
+  }
+}
+
 let provisaoRunning = false;
 
 async function runProvisao() {
@@ -105,5 +125,6 @@ export function startWhatsappFollowupWorker() {
   void processDueWhatsappOffers();
   setInterval(() => void processDueWhatsappOffers(), 30_000).unref();
   setInterval(() => void runReminders(), 60_000).unref();
+  setInterval(() => void runAvisoVagas(), 20_000).unref();
   setInterval(() => void runProvisao(), 120_000).unref();
 }

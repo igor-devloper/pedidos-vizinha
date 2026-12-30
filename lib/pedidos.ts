@@ -3,6 +3,7 @@ import { createHash } from "crypto";
 import { MetodoPagamento, PedidoStatus, type Pedido, type PedidoItem, type Produto } from "@prisma/client";
 import { z } from "zod";
 
+import { motivoDoDiaFechado } from "@/lib/dia-fechado";
 import { getBusinessDateKey, getBusinessHoursStatus, getBusinessTimeParts, getBusinessWeekday } from "@/lib/business-hours";
 import { getProdutoComboItens, isComboProduto } from "@/lib/produtos";
 import {
@@ -151,7 +152,7 @@ export function validateDeliveryDate(
   }
 
   if (!schedule) {
-    throw new Error("Não atendemos nessa data. Escolha um dia com horário ativo na operação.");
+    throw new Error(motivoDoDiaFechado(operationSchedule, getBusinessDateKey(input)) ?? "Não atendemos nessa data. Escolha outro dia.");
   }
 
   if (!isWithinSchedule && (hour < schedule.openHour || hour > schedule.closeHour)) {

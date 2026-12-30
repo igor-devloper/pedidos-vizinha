@@ -21,6 +21,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { motivoDoDiaFechado } from "@/lib/dia-fechado";
 import { calculatePaymentAmounts, formatCurrency } from "@/lib/pedidos";
 import {
   BUSINESS_RULES,
@@ -321,7 +322,8 @@ function formatShortDay(value: string) {
 /** Próximos dias com atendimento e horário livre, para escolher com um toque. */
 function getUpcomingOpenDays(minDate: Date, operationSchedule: BusinessScheduleByWeekday, count: number) {
   const days: string[] = [];
-  for (let offset = 0; offset < 30 && days.length < count; offset += 1) {
+  // 90 dias: um recesso de um mês não pode deixar a lista vazia.
+  for (let offset = 0; offset < 90 && days.length < count; offset += 1) {
     const date = new Date(minDate.getFullYear(), minDate.getMonth(), minDate.getDate() + offset);
     const key = formatDateInputValue(date);
     if (getTimeSlots(key, minDate, operationSchedule).length > 0) days.push(key);
@@ -596,6 +598,8 @@ export function FloatingCart({
   const minDeliveryDateKey = useMemo(() => formatDateInputValue(minDeliveryDate), [minDeliveryDate]);
   const [deliveryDate, setDeliveryDate] = useState(formatDateInputValue(minDeliveryDate));
   const [deliveryTime, setDeliveryTime] = useState(formatTimeInputValue(minDeliveryDate));
+  // Dia que o cliente escolheu nunca é trocado sozinho: se não der, a tela explica o motivo.
+  const [dayChosenByCustomer, setDayChosenByCustomer] = useState(false);
   const cartThemeStyle = getCartThemeStyle(siteTheme);
   const cartSaveChain = useRef<Promise<void>>(Promise.resolve());
   const latestCartSaveError = useRef<Error | null>(null);
@@ -768,6 +772,10 @@ export function FloatingCart({
   useEffect(() => {
     const nextDate = formatDateInputValue(minDeliveryDate);
     const currentSlots = getTimeSlots(deliveryDate, minDeliveryDate, businessStatus.operationSchedule);
+    if (dayChosenByCustomer) {
+      if (currentSlots.length > 0 && !currentSlots.includes(deliveryTime)) setDeliveryTime(currentSlots[0]);
+      return;
+    }
     if (deliveryDate < nextDate || !currentSlots.includes(deliveryTime)) {
       const nextSlots = getTimeSlots(nextDate, minDeliveryDate, businessStatus.operationSchedule);
       const nextTime = nextSlots[0] || "";
@@ -776,11 +784,24 @@ export function FloatingCart({
       }
       if (deliveryTime !== nextTime) setDeliveryTime(nextTime);
     }
-  }, [businessStatus.operationSchedule, deliveryDate, deliveryTime, minDeliveryDate]);
-  const deliveryTimeIsValid = timeSlots.includes(deliveryTime);
+  }, [businessStatus.operationSchedule, dayChosenByCustomer, deliveryDate, deliveryTime, minDeliveryDate]);
+  const deliveryDateTooEarly = Boolean(deliveryDate) && deliveryDate < minDeliveryDateKey;
+  const deliveryTimeIsValid = !deliveryDateTooEarly && timeSlots.includes(deliveryTime);
   const scheduledAt = buildDeliveryDateTime(deliveryDate, deliveryTime);
-  const selectedDateHasNoSchedule = Boolean(deliveryDate) && timeSlots.length === 0;
   const storeClosedBlocksSelectedDate = !businessStatus.isOpen && deliveryDate === getBusinessDateInputValue();
+  /** Por que o dia escolhido não serve. Null = pode encomendar. */
+  const dayProblem = !deliveryDate
+    ? "Escolha o dia."
+    : deliveryDate < getBusinessDateInputValue()
+      ? "Esse dia já passou. Escolha outro dia."
+      : motivoDoDiaFechado(businessStatus.operationSchedule, deliveryDate)
+        ?? (storeClosedBlocksSelectedDate
+          ? "Hoje a loja não está recebendo pedidos. Escolha outro dia."
+          : deliveryDateTooEarly
+            ? `Precisamos de pelo menos ${effectiveMinimumLeadHours} ${effectiveMinimumLeadHours === 1 ? "hora" : "horas"} de antecedência. Escolha outro dia.`
+            : timeSlots.length === 0
+              ? "Não há mais horário nesse dia. Escolha outro dia."
+              : null);
   const selectDeliveryDate = (nextDate: string) => {
     setDeliveryDate(nextDate);
     setActionError(null);
@@ -1053,13 +1074,11 @@ export function FloatingCart({
       ? "Falta escolher o endereço na lista de sugestões."
       : deliveryReferenceMissing
         ? "Falta o ponto de referência para o entregador."
-        : selectedDateHasNoSchedule
-          ? "Não atendemos nesse dia. Escolha outro dia."
-          : storeClosedBlocksSelectedDate
-            ? "Hoje a loja não está recebendo pedidos. Escolha outro dia."
-            : !deliveryTimeIsValid
-              ? "Falta escolher o horário."
-              : null,
+        : dayProblem
+          ? dayProblem
+          : !deliveryTimeIsValid
+            ? "Falta escolher o horário."
+            : null,
     null,
   ];
   const stepTitles = ["Meu pedido", "Seus dados", fulfillmentType === "DELIVERY" ? "Entrega e horário" : "Retirada e horário", "Pagamento"];
@@ -1101,18 +1120,14 @@ export function FloatingCart({
         ? "Falta escolher o endereço na lista de sugestões."
         : null,
     referencia: deliveryReferenceMissing ? "Falta o ponto de referência para o entregador." : null,
-    dia: selectedDateHasNoSchedule
-      ? "Não atendemos nesse dia. Escolha outro dia."
-      : storeClosedBlocksSelectedDate
-        ? "Hoje a loja não está recebendo pedidos. Escolha outro dia."
-        : null,
+    dia: dayProblem,
     hora: !deliveryTimeIsValid ? "Falta escolher o horário." : null,
   };
   const screenError = screen ? screenErrors[screen] : null;
   // No celular, o dia que já vem marcado pode não estar disponível (loja pausada hoje, por exemplo):
   // ao chegar na pergunta do dia, já marca o primeiro dia que dá para escolher.
   const firstUpcomingDay = upcomingDays[0];
-  const dayUnavailable = selectedDateHasNoSchedule || storeClosedBlocksSelectedDate;
+  const dayUnavailable = Boolean(dayProblem) && !dayChosenByCustomer;
   useEffect(() => {
     if (screen === "dia" && dayUnavailable && firstUpcomingDay) selectDeliveryDate(firstUpcomingDay);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1614,14 +1629,17 @@ export function FloatingCart({
                   ) : null}
                   <div className="flex flex-wrap gap-2">
                     {upcomingDays.map((day) => (
-                      <Button key={day} type="button" variant="outline" aria-pressed={deliveryDate === day} onClick={() => selectDeliveryDate(day)} className={cn("h-12 rounded-full border-2 px-4 text-base font-bold capitalize", deliveryDate === day ? "border-[var(--cart-accent)] bg-[var(--cart-accent)] text-white hover:bg-[var(--cart-accent-hover)] hover:text-white" : "border-[var(--cart-border)] text-[var(--cart-dark)]")}>
+                      <Button key={day} type="button" variant="outline" aria-pressed={deliveryDate === day} onClick={() => { setDayChosenByCustomer(true); selectDeliveryDate(day); }} className={cn("h-12 rounded-full border-2 px-4 text-base font-bold capitalize", deliveryDate === day ? "border-[var(--cart-accent)] bg-[var(--cart-accent)] text-white hover:bg-[var(--cart-accent-hover)] hover:text-white" : "border-[var(--cart-border)] text-[var(--cart-dark)]")}>
                         {formatShortDay(day)}
                       </Button>
                     ))}
                   </div>
                   <div className="space-y-2">
                     <label htmlFor="cart-delivery-date" className="block text-base font-bold text-[var(--cart-dark)]">Ou escolha outro dia</label>
-                    <Input id="cart-delivery-date" type="date" min={minDeliveryDateKey} value={deliveryDate} onChange={(event) => selectDeliveryDate(event.target.value)} className="h-14 text-lg" />
+                    <Input id="cart-delivery-date" type="date" min={minDeliveryDateKey} value={deliveryDate} aria-invalid={Boolean(dayProblem)} aria-describedby={dayProblem ? "cart-day-problem" : undefined} onChange={(event) => { setDayChosenByCustomer(true); selectDeliveryDate(event.target.value); }} className="h-14 text-lg" />
+                    {dayProblem ? (
+                      <p id="cart-day-problem" role="alert" className="rounded-xl bg-[#fdeaea] p-3 text-base font-bold text-[#7f1111]">{dayProblem}</p>
+                    ) : null}
                   </div>
                   <p className="text-lg font-bold text-[var(--cart-dark)]">
                     Dia escolhido: <span className="inline-block first-letter:uppercase">{formatDateLabel(deliveryDate)}</span>
@@ -1629,11 +1647,6 @@ export function FloatingCart({
                   <p className="text-base text-[var(--cart-muted)] capitalize">
                     Funcionamento em {selectedWeekday}: {selectedSchedule ? `das ${selectedSchedule.openHour}h às ${selectedSchedule.closeHour}h` : "fechado"}.
                   </p>
-                  {selectedDateHasNoSchedule ? (
-                    <p role="alert" className="text-base font-bold text-[#7f1111]">Não atendemos nesse dia. Escolha um dos dias acima.</p>
-                  ) : storeClosedBlocksSelectedDate ? (
-                    <p role="alert" className="text-base font-bold text-[#7f1111]">Hoje a loja não está recebendo pedidos. Escolha outro dia.</p>
-                  ) : null}
                 </fieldset>
                 ) : null}
 
@@ -1693,10 +1706,8 @@ export function FloatingCart({
                       </SelectContent>
                     </Select>
                   )}
-                  {selectedDateHasNoSchedule ? (
-                    <p role="alert" className="text-base font-bold text-[#7f1111]">Não atendemos nesse dia. Escolha um dos dias acima.</p>
-                  ) : storeClosedBlocksSelectedDate ? (
-                    <p role="alert" className="text-base font-bold text-[#7f1111]">Hoje a loja não está recebendo pedidos. Escolha outro dia.</p>
+                  {dayProblem ? (
+                    <p className="text-base font-bold text-[#7f1111]">Escolha outro dia para ver os horários.</p>
                   ) : !deliveryTimeIsValid ? (
                     <p role="alert" className="text-base font-bold text-[#7f1111]">Falta escolher o horário.</p>
                   ) : (
