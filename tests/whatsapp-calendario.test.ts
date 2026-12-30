@@ -121,7 +121,7 @@ test("datas citadas pelo cliente", () => {
 
 test("o modelo recebe a situação oficial dos dias citados e a agenda completa", () => {
   const notice = calendarNotice("Consegue fazer um cento de salgado pra amanhã?", info(DIA_23), DIA_23)!;
-  assert.match(notice, /24\/12\/2026 \(amanhã\): NÃO aceita pedido, estaremos fechados \(Encomendas de natal/);
+  assert.match(notice, /24\/12\/2026 \(amanhã\): NÃO aceita pedido, as encomendas estão encerradas \(Encomendas de natal/);
   assert.match(notice, /26\/12/);
   assert.equal(calendarNotice("quanto é o cento?", info(DIA_23), DIA_23), null);
 
@@ -164,7 +164,7 @@ test("respostas reais certas passam", () => {
 
 test("se o modelo insistir no erro, o código responde a verdade", () => {
   const reply = calendarReply([dayStatus(info(DIA_23), { year: 2026, month: 12, day: 24 }, DIA_23)], info(DIA_23), DIA_23);
-  assert.match(reply, /24\/12\/2026 \(amanhã\): estaremos fechados \(Encomendas de natal encerradas\)/);
+  assert.match(reply, /24\/12\/2026 \(amanhã\): as encomendas estão encerradas \(Encomendas de natal encerradas\)/);
   assert.match(reply, /26\/12/);
   assert.deepEqual(findCalendarContradictions(reply, info(DIA_23), DIA_23), []);
 });

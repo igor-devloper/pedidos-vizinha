@@ -80,7 +80,7 @@ export function customerOrdersNotice(message: string, orders: CustomerOrder[]) {
   const lead = mentionsExistingOrder(message)
     ? "O cliente está falando de um pedido que JÁ FEZ. Não pergunte o que ele quer pedir, nem dia, horário ou pagamento."
     : "Este cliente JÁ TEM pedido. Antes de vender, veja se a mensagem é sobre ele (trocar sabor, mudar horário, tirar dúvida).";
-  return `[Sistema] ${lead}\n${list}\nQuer mudar algo nesse pedido (mesmo dito antes nesta conversa)? Chame chamar_humano com a mudança: só a Vizinha altera. Só anote pedido novo se ele disser que quer OUTRO.`;
+  return `[Sistema] ${lead}\n${list}\nQuer mudar algo nesse pedido (mesmo dito antes nesta conversa)? Chame chamar_humano com a mudança: só a Vizinha altera. Se a agenda disser que esse dia está encerrado ou fechado, é só para encomenda NOVA: pedido já pago continua valendo. Só anote pedido novo se ele disser que quer OUTRO.`;
 }
 
 /** Resposta do código quando o modelo insiste em vender de novo. */
