@@ -70,7 +70,7 @@ export function Estoque({ aoMudarEstoque }: { aoMudarEstoque: (semEstoque: strin
 
   const comRascunho = (linha: LinhaEstoque) => {
     const digitado = rascunho.contagens[linha.nome];
-    if (digitado === undefined) return { valor: linha.contado === null ? "" : String(linha.contado), contado: linha.contado, livre: linha.livre };
+    if (digitado === undefined) return { valor: linha.tem === null ? "" : String(linha.tem), contado: linha.tem, livre: linha.livre };
     const contado = digitado === "" ? null : Number(digitado);
     // Contagem nova: o que já ficou pronto não está mais na prateleira.
     return { valor: digitado, contado, livre: (contado ?? 0) - linha.encomendas - linha.aguardando };
@@ -141,26 +141,27 @@ export function Estoque({ aoMudarEstoque }: { aoMudarEstoque: (semEstoque: strin
             </Campo>
             {ate < diaDeHoje() ? <Aviso>Essa data já passou. Confira a data e conte o estoque de novo.</Aviso> : null}
 
+            <p className="text-sm text-muted-foreground">Quando um pedido fica pronto, os salgados dele saem do “Tem agora” sozinhos. Fez mais ou contou de novo? Digite o número que tem.</p>
+
             <table className="w-full text-sm tabular-nums">
-              <caption className="sr-only">Estoque, encomendas e quanto está livre de cada salgado</caption>
+              <caption className="sr-only">Estoque, quanto falta fazer e quanto está livre de cada salgado</caption>
               <thead>
                 <tr className="border-b text-xs text-muted-foreground">
                   <th scope="col" className="py-2 text-left font-semibold">Salgado</th>
                   <th scope="col" className="w-24 px-2 py-2 text-left sm:w-28 font-semibold">Tem agora</th>
-                  <th scope="col" className="hidden px-2 py-2 text-right font-semibold sm:table-cell">Encomendado</th>
+                  <th scope="col" className="hidden px-2 py-2 text-right font-semibold sm:table-cell">Falta fazer</th>
                   <th scope="col" className="w-14 py-2 text-right sm:w-20 font-semibold">Livre</th>
                 </tr>
               </thead>
               <tbody className="divide-y">
                 {linhas.map((linha) => {
                   const atual = comRascunho(linha);
-                  const reservado = linha.encomendas + (rascunho.contagens[linha.nome] === undefined ? linha.prontos : 0);
                   const desligado = esgotados.includes(linha.nome);
                   return (
                     <tr key={linha.nome}>
                       <th scope="row" className="py-2 pr-2 text-left font-bold text-ink">
                         {linha.nome}
-                        <span className="block text-xs font-normal text-muted-foreground sm:hidden">{numero(reservado)} encomendados</span>
+                        <span className="block text-xs font-normal text-muted-foreground sm:hidden">Falta fazer {numero(linha.encomendas)}</span>
                         {linha.aguardando ? <span className="block text-xs font-normal text-muted-foreground">{numero(linha.aguardando)} aguardando pagamento</span> : null}
                         {linha.paraDepois ? <span className="block text-xs font-normal text-muted-foreground">{numero(linha.paraDepois)} para depois</span> : null}
                         {desligado ? <span className="block text-xs font-normal text-closed">Marcado como Acabou</span> : null}
@@ -181,7 +182,7 @@ export function Estoque({ aoMudarEstoque }: { aoMudarEstoque: (semEstoque: strin
                           className="h-11 bg-white text-right font-semibold md:h-9"
                         />
                       </td>
-                      <td className="hidden px-2 py-2 text-right sm:table-cell">{numero(reservado)}</td>
+                      <td className="hidden px-2 py-2 text-right sm:table-cell">{numero(linha.encomendas)}</td>
                       <td className={cn("py-2 text-right text-base font-extrabold", atual.contado === null ? "text-muted-foreground" : atual.livre > 0 ? "text-open" : "text-closed")}>
                         {atual.contado === null ? "—" : numero(atual.livre)}
                       </td>

@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-30 - Estoque: só o que falta
+
+- A coluna "Encomendado" virou "Falta fazer" e não soma mais o que já ficou pronto ou foi entregue.
+- "Tem agora" baixa sozinho quando o pedido fica pronto. Vale até a próxima contagem digitada.
+
 ## 2026-12-30 - Pix automático da provisão
 
 - Análise > Provisão envia os 10% por Pix, todo dia no horário escolhido, para a chave cadastrada, e registra sozinha o que saiu.

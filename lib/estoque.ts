@@ -1,7 +1,7 @@
 import { flavorKey } from "@/lib/flavor-availability";
 import type { ItemSabor, Padronizador, SaborCatalogo } from "@/lib/sabores-catalogo";
 
-// Conta do estoque: livre = contado − o que já está prometido. Nada é "baixado" do número contado, então
+// Conta do estoque: tem agora = contado − o que ficou pronto depois; livre = tem agora − o que falta fazer. Nada é "baixado" do número contado, então
 // cancelar, editar ou voltar a etapa de um pedido já corrige a conta sozinho.
 
 export type PedidoNoEstoque = {
@@ -22,6 +22,8 @@ export type LinhaEstoque = {
   nome: string;
   contado: number | null;
   contadoEm: string | null;
+  /** O que sobrou da contagem depois do que já ficou pronto. Null = sem contagem. */
+  tem: number | null;
   /** Pago e ainda por fazer. */
   encomendas: number;
   /** Ficou pronto depois da contagem: já saiu deste estoque. */
@@ -64,6 +66,7 @@ export function calcularEstoque({
       nome,
       contado: contagem?.quantidade ?? null,
       contadoEm: contagem?.contadoEm.toISOString() ?? null,
+      tem: null,
       encomendas: 0,
       prontos: 0,
       aguardando: 0,
@@ -90,7 +93,11 @@ export function calcularEstoque({
     }
   }
 
-  for (const item of linhas.values()) item.livre = (item.contado ?? 0) - item.encomendas - item.prontos - item.aguardando;
+  for (const item of linhas.values()) {
+    // Saiu mais do que foi contado: a prateleira está vazia, não negativa.
+    item.tem = item.contado === null ? null : Math.max(0, item.contado - item.prontos);
+    item.livre = (item.tem ?? 0) - item.encomendas - item.aguardando;
+  }
   return [...linhas.values()];
 }
 
