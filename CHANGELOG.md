@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-30 - WhatsApp: Vizinha Bot e encomenda só com pagamento
+
+- O bot se apresenta como Vizinha Bot (atendimento automático) antes da primeira resposta de cada conversa, e avisa que a encomenda só é confirmada com o pagamento.
+- Quem diz que vai pagar depois é avisado de que a data não fica reservada (`agent/unpaid-order.ts`).
+- Cliente que volta para pagar um dia já encerrado é avisado na hora; o bot não diz mais que a encomenda "está anotada" sem pagamento.
+- Data especial com "encerradas" no motivo aparece como encomendas encerradas, não como loja fechada. Pedido já pago continua valendo.
+
 ## 2026-12-29 - WhatsApp: bot reconhece pedido já feito
 
 - O bot busca pelo telefone os pedidos de hoje em diante, feitos no site, no painel ou no WhatsApp (`customer-order-repository.ts`).

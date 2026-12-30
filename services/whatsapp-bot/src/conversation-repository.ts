@@ -89,6 +89,19 @@ export async function hasOutboundMessage(instanceId: string, remoteJid: string) 
   return rows.length > 0;
 }
 
+/** O bot mandou uma mensagem com este texto nos últimos dias? */
+export async function sentRecently(instanceId: string, remoteJid: string, text: string, days: number) {
+  if (!db) return false;
+  await ensureWaSchema();
+  const { rows } = await db.query(
+    `SELECT 1 FROM "wa_message_log"
+     WHERE "instance_id" = $1::text AND "remote_jid" = $2::text AND "kind" = 'out'
+       AND strpos("content", $3::text) > 0 AND "created_at" > now() - make_interval(days => $4::int) LIMIT 1`,
+    [instanceId, conversationKey(remoteJid), text, days]
+  );
+  return rows.length > 0;
+}
+
 /**
  * Devolve a pausa em vigor, ou null se o bot pode responder. O WhatsApp identifica o mesmo contato por
  * telefone ou por "@lid": passe todos os identificadores conhecidos.

@@ -770,12 +770,12 @@ async function finalizeOrder(deps: ToolDeps): Promise<ToolResult> {
   const amount = money(Number(order.chargedAmount));
   if (data.pixCopyPaste) {
     await deps.send(
-      `Seu pedido *#${code}* foi criado 😊\nValor a pagar agora: *${amount}*.\nCopie o código Pix da próxima mensagem e cole no app do seu banco. Assim que o pagamento for confirmado, eu aviso por aqui.`,
+      `Seu pedido *#${code}* foi criado 😊\nValor a pagar agora: *${amount}*.\nCopie o código Pix da próxima mensagem e cole no app do seu banco.\n⚠️ A encomenda só é confirmada depois do pagamento. Assim que ele cair, eu aviso por aqui.`,
     );
     await deps.send(data.pixCopyPaste);
   } else if (data.checkoutUrl) {
     await deps.send(
-      `Seu pedido *#${code}* foi criado 😊\nValor a pagar agora: *${amount}*.\nPague com cartão neste link seguro:\n${data.checkoutUrl}\nAssim que o pagamento for confirmado, eu aviso por aqui.`,
+      `Seu pedido *#${code}* foi criado 😊\nValor a pagar agora: *${amount}*.\nPague com cartão neste link seguro:\n${data.checkoutUrl}\n⚠️ A encomenda só é confirmada depois do pagamento. Assim que ele for aprovado, eu aviso por aqui.`,
     );
   } else {
     return { ok: false, erro: "O pedido foi criado, mas não veio a forma de pagamento.", instrucao: "Avise que a Vizinha vai enviar o pagamento." };

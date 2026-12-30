@@ -5,6 +5,7 @@ import {
   hasOutboundMessage,
   logMessage,
   pauseConversation,
+  sentRecently,
 } from "../conversation-repository.js";
 import { instanceManager } from "../instance-manager.js";
 import { updateLead, type BotLead } from "../lead-repository.js";
@@ -29,6 +30,7 @@ import { nameFromProfile } from "./customer-name.js";
 import { knownAddressText } from "./address-check.js";
 import { knownFlavorTexts } from "./flavor-check.js";
 import { asksForNewOrder, claimsOrderChange, customerOrdersNotice, existingOrderReply, mentionsExistingOrder, orderLines, type CustomerOrder } from "./customer-orders.js";
+import { alreadyToldClosed, BOT_NAME, claimsBooked, claimsTalkedToOwner, closedAgreedDay, closedDayNotice, closedDayReply, explainsPaymentRule, INTRO_VALID_DAYS, introMessage, NOT_BOOKED_REPLY, PAY_LATER_REMINDER, saysAlreadyPaid, tellsClosed, willPayLater } from "./unpaid-order.js";
 import { createGeminiModel } from "./gemini-model.js";
 import { buildSystemPrompt } from "./prompt.js";
 import { createSiteApi, type StoreInfo } from "./site-api.js";
@@ -129,6 +131,8 @@ export async function handleAgentTurn(
 ) {
   let draft: WhatsappDraft = initialDraft;
   let sentCount = 0;
+  /** Apresentação do bot, enviada antes da primeira resposta da conversa. */
+  let intro: string | null = null;
 
   const send = async (text: string) => {
     if (!text.trim()) return;
@@ -137,6 +141,11 @@ export async function handleAgentTurn(
     if (pause && pause.pausedBy !== "agent") {
       logger.info({ instanceId: job.instanceId, remoteJid: job.remoteJid }, "Owner took over during the turn; reply dropped");
       return;
+    }
+    if (intro) {
+      const presentation = intro;
+      intro = null;
+      await instanceManager.sendText(job.instanceId, job.remoteJid, presentation);
     }
     await instanceManager.sendText(job.instanceId, job.remoteJid, text);
     sentCount += 1;
@@ -159,6 +168,11 @@ export async function handleAgentTurn(
     logger.error({ error }, "Could not load the customer's orders");
     return [];
   });
+
+  const hasPaidOrder = customerOrders.some((order) => order.status !== "PENDING");
+  if (!(await sentRecently(job.instanceId, job.remoteJid, BOT_NAME, INTRO_VALID_DAYS))) {
+    intro = introMessage(config.businessName, hasPaidOrder);
+  }
 
   // Mensagens que seguem a resposta do modelo (o cardápio vem logo depois da saudação).
   const afterReply: string[] = [];
@@ -202,9 +216,12 @@ export async function handleAgentTurn(
     },
   };
 
-  const history = historyToContents(
-    (await getRecentMessages(job.instanceId, job.remoteJid, config.agentHistoryLimit)) as Array<{ kind: "in" | "out"; content: string }>,
-  );
+  const recentMessages = await getRecentMessages(job.instanceId, job.remoteJid, config.agentHistoryLimit);
+  const history = historyToContents(recentMessages as Array<{ kind: "in" | "out"; content: string }>);
+  // O dia que ele queria encerrou e nada foi pago: o código garante que ele fique sabendo.
+  const closedDay = storeInfo && !customerOrders.length && !draft.orderId && !saysAlreadyPaid(job.text) && !alreadyToldClosed(recentMessages, new Date())
+    ? closedAgreedDay(job.text, recentMessages, draft.scheduledAt, storeInfo, new Date())
+    : null;
   if (history.at(-1)?.role !== "user") {
     // O pipeline registra a mensagem antes do turno; este é só um reforço de segurança.
     history.push({ role: "user", parts: [{ text: job.text }] } satisfies AgentContent);
@@ -261,11 +278,12 @@ export async function handleAgentTurn(
   const onlyPaymentMissing = pending.length > 0 && pending.every((field) => /50% ou 100%|forma de pagamento/.test(field));
   // Também vale quando a última fala do bot perguntou sobre pagamento, mesmo que falte outro dado no rascunho.
   const lastBotText = [...history].reverse().find((content) => content.role === "model")?.parts
-    .map((part) => (typeof part.text === "string" ? part.text : ""))
+    // A apresentação e o lembrete citam "pagamento" sem perguntar nada: "50" depois deles são 50 salgados.
+    .map((part) => (typeof part.text === "string" ? part.text.replace(/^⚠️.*$/gm, "") : ""))
     .join(" ") ?? "";
   const botAskedPayment = /pagar|pagamento|\bpix\b|cr[eé]dito|d[eé]bito/i.test(lastBotText);
   // Com o pedido já criado, "pix" pode ser troca ou "já paguei no pix": quem entende é o modelo.
-  const choice = !draft.orderId && (onlyPaymentMissing || botAskedPayment) ? extractPayment(job.text) : {};
+  const choice = !draft.orderId && !closedDay && (onlyPaymentMissing || botAskedPayment) ? extractPayment(job.text) : {};
   if (choice.percentual || choice.forma) {
     const args = { ...choice };
     const result = await executeTool("definir_pagamento", args, deps);
@@ -320,6 +338,8 @@ export async function handleAgentTurn(
   const aboutExisting = customerOrders.length > 0 && (mentionsExistingOrder(job.text) || /pedido confirmado/i.test(job.quotedText ?? ""));
   const ordersNotice = !buildingOrder() || aboutExisting ? customerOrdersNotice(job.text, customerOrders) : null;
   if (ordersNotice) history.at(-1)?.parts.push({ text: ordersNotice });
+  if (closedDay) history.at(-1)?.parts.push({ text: closedDayNotice(closedDay) });
+  const paysLater = !hasPaidOrder && willPayLater(job.text);
   // Dias que o cliente citou agora: a situação oficial vai junto, sem depender de o modelo consultar.
   const dateNotice = storeInfo ? calendarNotice(job.text, storeInfo, new Date()) : null;
   if (dateNotice) history.at(-1)?.parts.push({ text: dateNotice });
@@ -332,7 +352,7 @@ export async function handleAgentTurn(
     ...history.filter((content) => content.role === "user").flatMap((content) =>
       content.parts.map((part) => (typeof part.text === "string" ? part.text : ""))),
   ];
-  const rejection: { kind: "address" | "delivery" | "invented" | "calendar" | "existing" | "other"; days?: DayStatus[] } = { kind: "other" };
+  const rejection: { kind: "address" | "delivery" | "invented" | "calendar" | "existing" | "closed" | "unpaid" | "other"; days?: DayStatus[] } = { kind: "other" };
 
   const model = createGeminiModel(
     buildSystemPrompt({
@@ -388,7 +408,7 @@ export async function handleAgentTurn(
           rejection.kind = "delivery";
           return `[Aviso do sistema] Nós ENTREGAMOS em ${mentioned.name} (taxa ${mentioned.feeText}). Reescreva a resposta.`;
         }
-        const contradictions = storeInfo ? findCalendarContradictions(reply, storeInfo, new Date()) : [];
+        const contradictions = storeInfo ? findCalendarContradictions(reply, storeInfo, new Date(), customerOrders.map((order) => order.scheduledAt.slice(0, 10))) : [];
         if (storeInfo && contradictions.length) {
           rejection.kind = "calendar";
           rejection.days = contradictions.flatMap((item) => item.statuses);
@@ -405,6 +425,20 @@ export async function handleAgentTurn(
           return "[Aviso do sistema] Você afirmou algo que não está nos dados da loja (" + invented.map((sentence) => `"${sentence}"`).join("; ") + "). Não existe promoção, desconto, brinde, oferta, feriado nem horário especial a menos que esteja em DADOS DA LOJA ou numa ferramenta. Reescreva a resposta só com fatos confirmados; se não souber, diga que não tem essa informação.";
         }
         const called = (name: string) => toolCalls.some((call) => call.name === name && call.result.ok !== false);
+        if (closedDay && !called("chamar_humano") && !tellsClosed(reply)) {
+          rejection.kind = "closed";
+          logger.warn({ instanceId: job.instanceId }, "Agent went on with a day that is closed for orders; asking for a rewrite");
+          return closedDayNotice(closedDay).replace("[Sistema]", "[Aviso do sistema]");
+        }
+        if (claimsTalkedToOwner(reply)) {
+          rejection.kind = "unpaid";
+          return "[Aviso do sistema] Você disse que falou com a Vizinha, mas não falou. Reescreva sem isso; se ela precisa decidir algo, chame chamar_humano.";
+        }
+        if (!hasPaidOrder && claimsBooked(reply)) {
+          rejection.kind = "unpaid";
+          logger.warn({ instanceId: job.instanceId }, "Agent treated an unpaid order as booked; asking for a rewrite");
+          return "[Aviso do sistema] Você disse que a encomenda está anotada ou garantida, mas nada foi pago. Ela só é confirmada com o pagamento. Reescreva sem afirmar isso e diga o que falta para pagar.";
+        }
         if (aboutExisting && !buildingOrder() && !called("chamar_humano") && asksForNewOrder(reply)) {
           rejection.kind = "existing";
           logger.warn({ instanceId: job.instanceId }, "Agent tried to sell again to a customer who already ordered; asking for a rewrite");
@@ -471,6 +505,13 @@ export async function handleAgentTurn(
       return;
     }
 
+    if (result.blocked && (rejection.kind === "closed" || rejection.kind === "unpaid")) {
+      await logMessage(job.instanceId, job.remoteJid, "event", "Resposta barrada: tratava como certa uma encomenda sem pagamento");
+      afterReply.length = 0;
+      await send(closedDay && storeInfo ? closedDayReply(closedDay, storeInfo, new Date()) : hasPaidOrder ? existingOrderReply(customerOrders) : NOT_BOOKED_REPLY);
+      return;
+    }
+
     if (result.blocked && rejection.kind === "calendar" && storeInfo) {
       await logMessage(job.instanceId, job.remoteJid, "event", "Resposta barrada: contrariava a agenda da loja");
       afterReply.length = 0;
@@ -499,7 +540,8 @@ export async function handleAgentTurn(
     const paymentResent = result.toolCalls.some((call) => call.result.pagamentoEnviado === true);
     const reply = paymentResent ? "" : sanitizeReply(result.reply);
     if (reply) {
-      await send(reply);
+      const remind = paysLater && !closedDay && !explainsPaymentRule(reply);
+      await send(remind ? `${reply}\n\n${PAY_LATER_REMINDER}` : reply);
     }
 
     // Primeiro contato: o cardápio sempre sai pelo código, mesmo que o modelo não peça.

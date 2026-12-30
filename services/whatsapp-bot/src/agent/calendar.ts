@@ -50,7 +50,10 @@ export function dayStatus(info: StoreInfo, date: LocalDate, now: Date): DayStatu
   if (!day?.open || day.openHour === null || day.closeHour === null) {
     return {
       ...base, open: false, closedAllDay: true, openHour: null, closeHour: null,
-      reason: special ? `estaremos fechados${special.note ? ` (${special.note})` : ""}` : "não abrimos nesse dia da semana",
+      // "Encomendas encerradas" não é loja fechada: quem já pagou recebe normalmente nesse dia.
+      reason: !special
+        ? "não abrimos nesse dia da semana"
+        : `${/encerrad/i.test(special.note ?? "") ? "as encomendas estão encerradas" : "estaremos fechados"}${special.note ? ` (${special.note})` : ""}`,
     };
   }
 
@@ -222,12 +225,17 @@ const SAYS_CLOSED = /\bfechad[oa]s?\b|\bencerrad[oa]s?\b|\bencerraram\b|\bnao (a
 const SAYS_NEGATIVE = /\b(nao|nenhum|nenhuma|sem|infelizmente|nem)\b/;
 const SAYS_HOURS = /\b(abert[oa]s?|abrimos|abriremos|funcionamos|funcionaremos|funcionando|atendemos|atendendo)\b|\bdas \d{1,2}(h|:)/;
 const SAYS_AVAILABLE = /\b(conseguimos|consigo|da sim|temos (vagas?|horarios?|disponibilidade)|disponive(l|is)|aceitamos|aceitando|pegando encomendas?|qual (o )?(melhor )?horario|que horas)\b/;
+// "Me confirma o horário da retirada para amanhã, dia 31", com o dia 31 encerrado.
+const SAYS_BOOKING = /\b(retirada|retirar|entrega|entregar|buscar|horario|anotad[oa]|agendad[oa]|reservad[oa]|garantid[oa])\b/;
 const HAS_TIME = /\b\d{1,2}\s*(h|hs|horas|:\d{2})\b/;
 
 export type Contradiction = { sentence: string; statuses: DayStatus[] };
 
-/** Partes da resposta que dizem que um dia abre quando está fechado, ou o contrário. */
-export function findCalendarContradictions(reply: string, info: StoreInfo, now: Date): Contradiction[] {
+/**
+ * Partes da resposta que dizem que um dia abre quando está fechado, ou o contrário.
+ * `bookedDays` ("2026-12-31"): dias em que o cliente já tem pedido, que valem mesmo com as encomendas encerradas.
+ */
+export function findCalendarContradictions(reply: string, info: StoreInfo, now: Date, bookedDays: string[] = []): Contradiction[] {
   if (!hasCalendar(info)) return [];
   const found: Contradiction[] = [];
 
@@ -236,9 +244,11 @@ export function findCalendarContradictions(reply: string, info: StoreInfo, now: 
     const closed = SAYS_CLOSED.test(text);
     const negative = closed || SAYS_NEGATIVE.test(text);
     for (const group of mentionedDates(sentence, now)) {
+      if (group.some((date) => bookedDays.includes(keyOf(date)))) continue;
       const statuses = group.map((date) => dayStatus(info, date, now));
       const saysOpenWrongly = !negative && (
         (SAYS_AVAILABLE.test(text) && statuses.every((status) => !status.open))
+        || (SAYS_BOOKING.test(text) && !/\bvizinha\b/.test(text) && statuses.every((status) => !status.open))
         || (SAYS_HOURS.test(text) && statuses.every((status) => status.closedAllDay)));
       const saysClosedWrongly = closed && !HAS_TIME.test(text) && statuses.every((status) => status.open);
       if (saysOpenWrongly || saysClosedWrongly) found.push({ sentence: sentence.trim(), statuses });
