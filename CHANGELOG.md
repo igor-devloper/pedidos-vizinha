@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-30 - Painel: valores sem a taxa do Mercado Pago
+
+- Recebido, falta receber, valores do pedido e provisão aparecem sem a taxa da forma de pagamento, que não é faturamento da loja. Nada muda no que o cliente paga.
+- A provisão mostrada é 10% do valor sem taxa, também para pagamentos antigos ainda não transferidos.
+- O pedido aberto mostra, em letra pequena, o valor que está no comprovante do cliente.
+- Ao editar o pedido, "quanto o cliente já pagou" é sem a taxa.
+
 ## 2026-12-30 - WhatsApp: Vizinha Bot e encomenda só com pagamento
 
 - O bot se apresenta como Vizinha Bot (atendimento automático) antes da primeira resposta de cada conversa, e avisa que a encomenda só é confirmada com o pagamento.

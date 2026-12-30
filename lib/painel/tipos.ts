@@ -50,14 +50,19 @@ export type PedidoPainel = {
     taxa: number;
     taxaCombinada: boolean;
   } | null;
+  /** Valores sem a taxa do Mercado Pago, menos os que dizem "ComTaxa". */
   pagamento: {
     forma: string;
     percentual: number;
     total: number;
     /** O que já entrou de verdade (zero enquanto o pagamento está pendente). */
     pago: number;
+    /** O mesmo valor como está no comprovante do cliente. */
+    pagoComTaxa: number;
     /** Valor da primeira cobrança, paga ou não. */
     cobrado: number;
+    cobradoComTaxa: number;
+    taxaPercentual: number;
     saldo: number;
     /** A parte que não entrou na primeira cobrança (0 = cobrado inteiro ou já recebida). */
     segundaMetade: number;

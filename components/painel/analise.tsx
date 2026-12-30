@@ -63,7 +63,7 @@ export function Analise() {
   }, [pedidos, periodo]);
 
   return (
-    <Pagina titulo="Análise" descricao="Conta pelo dia da entrega ou retirada. Pedidos não pagos e cancelados ficam fora dos valores.">
+    <Pagina titulo="Análise" descricao="Conta pelo dia da entrega ou retirada. Pedidos não pagos e cancelados ficam fora. Valores sem a taxa do Mercado Pago.">
       <div className="flex flex-wrap items-center gap-1.5">
         {presets(hoje).map((preset) => (
           <Atalho
@@ -83,7 +83,7 @@ export function Analise() {
         <dl className="grid grid-cols-2 gap-x-6 gap-y-5 md:grid-cols-3 xl:grid-cols-6">
           {[
             ["Vendido", formatarReais(dados.vendido)],
-            ["Recebido, com taxa", formatarReais(dados.recebido)],
+            ["Recebido", formatarReais(dados.recebido)],
             ["Falta receber", formatarReais(dados.aReceber)],
             ["Valor médio", formatarReais(dados.ticket)],
             ["Pedidos pagos", String(dados.pagos)],
@@ -141,7 +141,7 @@ function Provisao() {
   const [enviando, setEnviando] = useState(false);
   const pendente = pedidos.reduce((soma, pedido) => soma + (pedido.provisao.repassadaEm ? 0 : pedido.provisao.valor), 0);
   return (
-    <Bloco titulo="Provisão de 10%" descricao="Guardada de cada pagamento, de todos os períodos, até você marcar que transferiu.">
+    <Bloco titulo="Provisão de 10%" descricao="Guardada de cada pagamento, sem a taxa, de todos os períodos, até você marcar que transferiu.">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-xl font-extrabold text-ink tabular-nums">{formatarReais(pendente)}</p>
         <Button

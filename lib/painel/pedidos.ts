@@ -3,7 +3,7 @@ import type { Order, OrderItem, Pedido, PedidoItem, Prisma } from "@prisma/clien
 import { getBusinessDateKey } from "@/lib/business-hours";
 import { prisma } from "@/lib/db";
 import { MANHIA_ORDER_HISTORY_QUERY, MANHIA_PEDIDO_HISTORY_QUERY } from "@/lib/order-history";
-import { calculatePaymentAmounts } from "@/lib/pedidos";
+import { calculatePaymentAmounts, valorSemTaxa } from "@/lib/pedidos";
 import { criarPadronizador, type Padronizador } from "@/lib/sabores-catalogo";
 import { getCatalogoSabores } from "@/lib/sabores-service";
 import { nomeDoProduto } from "@/lib/painel/nomes";
@@ -35,22 +35,32 @@ const horaDaLoja = new Intl.DateTimeFormat("pt-BR", {
   minute: "2-digit",
 });
 
-function pagamentoDoPedido(input: {
+/**
+ * Valores do pedido sem a taxa da forma de pagamento: ela é paga pelo cliente e fica com o Mercado Pago, não é
+ * faturamento da loja. O banco guarda os valores cobrados, com taxa.
+ */
+export function pagamentoDoPedido(input: {
   status: StatusPainel;
-  provisionado: boolean;
+  provisao: number;
   total: number;
-  totalComTaxa: number;
+  metodo: Parameters<typeof calculatePaymentAmounts>[2];
   cobrado: number;
   saldoCobrado: number | null;
   saldoPagoEm: Date | null;
 }) {
+  const { feePercent } = calculatePaymentAmounts(input.total, 100, input.metodo);
+  const semTaxa = (valor: number) => valorSemTaxa(valor, input.total, input.metodo);
   // Pendente nunca entrou; cancelado só conta se chegou a ser pago (tem provisão registrada).
-  const entrou = input.status !== "PENDENTE" && (input.status !== "CANCELADO" || input.provisionado);
-  const saldoPago = input.saldoPagoEm ? (input.saldoCobrado ?? 0) : 0;
-  const pago = entrou ? centavos(input.cobrado + saldoPago) : 0;
-  const falta = input.saldoPagoEm ? 0 : Math.max(0, centavos(input.totalComTaxa - pago));
-  const segunda = input.saldoPagoEm ? 0 : Math.max(0, centavos(input.totalComTaxa - input.cobrado));
-  return { pago, saldo: falta < 0.01 ? 0 : falta, segundaMetade: segunda < 0.01 ? 0 : segunda };
+  const entrou = input.status !== "PENDENTE" && (input.status !== "CANCELADO" || input.provisao > 0);
+  const pagoComTaxa = entrou ? centavos(input.cobrado + (input.saldoPagoEm ? (input.saldoCobrado ?? 0) : 0)) : 0;
+  const pago = semTaxa(pagoComTaxa);
+  const cobrado = semTaxa(input.cobrado);
+  const falta = (jaPago: number) => (input.saldoPagoEm ? 0 : Math.max(0, centavos(input.total - jaPago)));
+  return {
+    pagamento: { pago, pagoComTaxa, cobrado, cobradoComTaxa: input.cobrado, taxaPercentual: feePercent, saldo: falta(pago), segundaMetade: falta(cobrado) },
+    // A provisão gravada é 10% do valor com taxa; a que vale é 10% do que a loja recebeu.
+    provisao: pago > 0 ? Math.min(input.provisao, centavos(pago * 0.1)) : input.provisao,
+  };
 }
 
 type OrderComItens = Order & { items: OrderItem[] };
@@ -58,6 +68,15 @@ type OrderComItens = Order & { items: OrderItem[] };
 export function orderParaPainel(order: OrderComItens, padrao: Padronizador): PedidoPainel {
   const status = ORDER_STATUS[order.status];
   const total = Number(order.totalAmount);
+  const valores = pagamentoDoPedido({
+    status,
+    provisao: Number(order.provisionAmount),
+    total,
+    metodo: order.paymentMethod,
+    cobrado: Number(order.chargedAmount),
+    saldoCobrado: order.saldoTotalCobrado === null ? null : Number(order.saldoTotalCobrado),
+    saldoPagoEm: order.saldoPagoAt,
+  });
   return {
     chave: `c:${order.id}`,
     id: order.id,
@@ -88,16 +107,7 @@ export function orderParaPainel(order: OrderComItens, padrao: Padronizador): Ped
       forma: order.paymentMethodLabel,
       percentual: order.paymentPercentage,
       total,
-      cobrado: Number(order.chargedAmount),
-      ...pagamentoDoPedido({
-        status,
-        provisionado: Number(order.provisionAmount) > 0,
-        total,
-        totalComTaxa: calculatePaymentAmounts(total, 100, order.paymentMethod).totalToCharge,
-        cobrado: Number(order.chargedAmount),
-        saldoCobrado: order.saldoTotalCobrado === null ? null : Number(order.saldoTotalCobrado),
-        saldoPagoEm: order.saldoPagoAt,
-      }),
+      ...valores.pagamento,
       saldoPagoEm: iso(order.saldoPagoAt),
       saldoManual: Boolean(order.saldoPaymentId?.startsWith("manual-")),
       cobrancaSaldoEm: iso(order.saldoCobrancaEnviadaAt),
@@ -125,7 +135,7 @@ export function orderParaPainel(order: OrderComItens, padrao: Padronizador): Ped
       motoboy: iso(order.notifiedCourierAt),
       impresso: iso(order.impressoAutomaticamenteAt),
     },
-    provisao: { valor: Number(order.provisionAmount), repassadaEm: iso(order.provisionTransferredAt) },
+    provisao: { valor: valores.provisao, repassadaEm: iso(order.provisionTransferredAt) },
   };
 }
 
@@ -136,6 +146,15 @@ export function pedidoSimplesParaPainel(pedido: PedidoComItens, padrao: Padroniz
   const sabores = padrao.itens(pedido.itens);
   const nome = nomeDoProduto(pedido.produtoNomeSnapshot);
   const total = Number(pedido.subtotal);
+  const valores = pagamentoDoPedido({
+    status,
+    provisao: Number(pedido.provisionAmount),
+    total,
+    metodo: pedido.metodoPagamento,
+    cobrado: Number(pedido.totalCobrado),
+    saldoCobrado: pedido.saldoTotalCobrado === null ? null : Number(pedido.saldoTotalCobrado),
+    saldoPagoEm: pedido.saldoPagoAt,
+  });
   return {
     chave: `s:${pedido.id}`,
     id: pedido.id,
@@ -155,16 +174,7 @@ export function pedidoSimplesParaPainel(pedido: PedidoComItens, padrao: Padroniz
       forma: pedido.metodoPagamentoLabel,
       percentual: pedido.percentualPagamento,
       total,
-      cobrado: Number(pedido.totalCobrado),
-      ...pagamentoDoPedido({
-        status,
-        provisionado: Number(pedido.provisionAmount) > 0,
-        total,
-        totalComTaxa: calculatePaymentAmounts(total, 100, pedido.metodoPagamento).totalToCharge,
-        cobrado: Number(pedido.totalCobrado),
-        saldoCobrado: pedido.saldoTotalCobrado === null ? null : Number(pedido.saldoTotalCobrado),
-        saldoPagoEm: pedido.saldoPagoAt,
-      }),
+      ...valores.pagamento,
       saldoPagoEm: iso(pedido.saldoPagoAt),
       // Esta tabela não guarda quem pagou o saldo: sem link criado, só pode ter sido marcado à mão.
       saldoManual: Boolean(pedido.saldoPagoAt && !pedido.saldoInitPoint),
@@ -191,7 +201,7 @@ export function pedidoSimplesParaPainel(pedido: PedidoComItens, padrao: Padroniz
       motoboy: null,
       impresso: iso(pedido.impressoAutomaticamenteAt),
     },
-    provisao: { valor: Number(pedido.provisionAmount), repassadaEm: iso(pedido.provisionTransferredAt) },
+    provisao: { valor: valores.provisao, repassadaEm: iso(pedido.provisionTransferredAt) },
   };
 }
 

@@ -59,3 +59,6 @@ export function linkWhatsapp(telefone: string) {
   const digitos = telefone.replace(/\D/g, "");
   return `https://wa.me/${digitos.length <= 11 ? `55${digitos}` : digitos}`;
 }
+
+/** Quanto é cobrado do cliente para a loja receber `valor` (mesma conta do checkout). */
+export const comTaxa = (valor: number, percentual: number) => Number((valor + Number(((valor * percentual) / 100).toFixed(2))).toFixed(2));
