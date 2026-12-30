@@ -1,5 +1,5 @@
 import { applyStock, type AgentProduct } from "./agent/cart.js";
-import { createSiteApi } from "./agent/site-api.js";
+import { createSiteApi, tocarProvisao } from "./agent/site-api.js";
 import { config } from "./config.js";
 import { logMessage } from "./conversation-repository.js";
 import { instanceManager } from "./instance-manager.js";
@@ -87,8 +87,23 @@ async function runReminders() {
   }
 }
 
+let provisaoRunning = false;
+
+async function runProvisao() {
+  if (provisaoRunning) return;
+  provisaoRunning = true;
+  try {
+    await tocarProvisao();
+  } catch (error) {
+    logger.error({ error }, "Provision round failed");
+  } finally {
+    provisaoRunning = false;
+  }
+}
+
 export function startWhatsappFollowupWorker() {
   void processDueWhatsappOffers();
   setInterval(() => void processDueWhatsappOffers(), 30_000).unref();
   setInterval(() => void runReminders(), 60_000).unref();
+  setInterval(() => void runProvisao(), 120_000).unref();
 }

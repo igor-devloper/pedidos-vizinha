@@ -177,6 +177,8 @@ model Order {
   deliveryFeeAgreed         Boolean         @default(true)
   provisionAmount           Decimal         @default(0) @db.Decimal(10, 2)
   provisionTransferredAt    DateTime?
+  /// Quanto da provisão deste pedido já saiu (ou está em um envio em aberto).
+  provisionTransferred      Decimal         @default(0) @db.Decimal(10, 2)
   isConfeiteira             Boolean         @default(false)
   notifiedCourierAt         DateTime?
   notifiedCourierReadyAt    DateTime?
@@ -390,6 +392,8 @@ model Pedido {
   updatedAt                 DateTime        @updatedAt
   provisionAmount           Decimal         @default(0) @db.Decimal(10, 2)
   provisionTransferredAt    DateTime?
+  /// Quanto da provisão deste pedido já saiu (ou está em um envio em aberto).
+  provisionTransferred      Decimal         @default(0) @db.Decimal(10, 2)
 
   /// Vazio quando o produto foi excluído: vale o produtoNomeSnapshot.
   produtoId   String?
@@ -452,6 +456,45 @@ model StoreSettings {
   /// Bairros de entrega e taxas: [{ nome, taxa }]. Nulo = lista padrão de lib/delivery.ts.
   deliveryAreas              Json?
   updatedAt                  DateTime @updatedAt
+}
+
+/// Para onde e como a provisão é enviada por Pix. A senha dos erros é a PROVISAO_PASSWORD, diferente da do painel.
+model ProvisaoConfig {
+  id                String    @id @default("singleton")
+  ativo             Boolean   @default(false)
+  tipoChave         String?
+  chave             String?
+  horario           String    @default("22:00")
+  limite            Decimal   @default(500) @db.Decimal(10, 2)
+  senhaErros        Int       @default(0)
+  senhaBloqueadaAte DateTime?
+  updatedAt         DateTime  @default(now()) @updatedAt
+}
+
+/// Cada saída da provisão. O índice "ProvisaoEnvio_um_em_aberto" (só no SQL) impede dois envios em aberto.
+model ProvisaoEnvio {
+  id          String    @id @default(uuid())
+  /// AUTOMATICO, PAINEL, TESTE ou MANUAL (transferido por fora)
+  origem      String
+  /// AAAA-MM-DD, só no automático: um por dia
+  dia         String?   @unique
+  valor       Decimal   @db.Decimal(10, 2)
+  tipoChave   String?
+  chave       String?
+  /// ENVIANDO, PROCESSANDO, VERIFICAR, CONCLUIDO, FALHOU ou BLOQUEADO
+  status      String
+  itens       Json      @default("[]")
+  corpo       String?
+  payoutId    String?
+  transacaoId String?
+  tentativas  Int       @default(0)
+  motivo      String?
+  avisadoEm   DateTime?
+  concluidoEm DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @default(now()) @updatedAt
+
+  @@index([createdAt])
 }
 
 model WhatsappCampaign {

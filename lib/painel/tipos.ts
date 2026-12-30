@@ -80,7 +80,7 @@ export type PedidoPainel = {
     motoboy: string | null;
     impresso: string | null;
   };
-  provisao: { valor: number; repassadaEm: string | null };
+  provisao: { pendente: number; transferida: number };
 };
 
 export type ProdutoPainel = {
