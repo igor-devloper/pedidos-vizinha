@@ -35,6 +35,16 @@ test("pedido pronto antes da contagem não desconta; pronto ou entregue depois c
   assert.equal(conta([pedido({ qtd: 100, situacao: "ENTREGUE", prontoEm: null })]).coxinha.livre, 1000);
 });
 
+test("o que já saiu baixa o Tem agora e não conta como falta fazer", () => {
+  const saiu = pedido({ qtd: 450, situacao: "ENTREGUE", prontoEm: at("10:00") });
+  const { coxinha, linhas } = conta([saiu, pedido({ qtd: 650, dia: "2026-12-24" })]);
+  assert.deepEqual([coxinha.tem, coxinha.encomendas, coxinha.livre], [550, 650, -100]);
+  assert.equal(linhas.find((linha) => linha.nome === "Churros")!.tem, null);
+  // Saiu mais do que foi contado: tem zero, e o que falta é só o que está por fazer.
+  const vazio = conta([pedido({ qtd: 1200, situacao: "PRONTO", prontoEm: at("10:00") }), pedido({ qtd: 50 })]).coxinha;
+  assert.deepEqual([vazio.tem, vazio.livre], [0, -50]);
+});
+
 test("Pix em aberto segura até vencer", () => {
   const aberto = pedido({ qtd: 50, situacao: "PENDENTE", seguraAte: at("13:00") });
   assert.equal(conta([aberto]).coxinha.livre, 950);
