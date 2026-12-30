@@ -29,7 +29,7 @@ import {
 import { AvisoPedidoNovo } from "@/components/painel/aviso-pedido-novo";
 import { assinarAudio, audioLiberado, pararAlarme, prepararAudio, tocarAlarme } from "@/lib/painel/alarme";
 import type { ConfiguracoesPainel } from "@/lib/painel/cadastros";
-import { formatarReais } from "@/lib/painel/formato";
+import { comTaxa, formatarReais } from "@/lib/painel/formato";
 import {
   STATUS_LABEL,
   type CupomPainel,
@@ -336,7 +336,7 @@ export function PainelProvider({ iniciais, children }: { iniciais: DadosPainel; 
           destino !== "PRONTO" || origem === "ENTREGUE"
             ? undefined
             : pedido.pagamento.saldo > 0 && !recebeAgora
-              ? `O cliente será avisado e vai receber o link dos ${formatarReais(pedido.pagamento.saldo)} que faltam. Já pagou? Desfaça e marque a segunda metade como paga.`
+              ? `O cliente será avisado e vai receber o link dos ${formatarReais(pedido.pagamento.saldo)} que faltam, mais a taxa. Já pagou? Desfaça e marque a segunda metade como paga.`
               : "O cliente será avisado em alguns segundos.",
         action: recebeAgora
           ? undefined
@@ -379,7 +379,7 @@ export function PainelProvider({ iniciais, children }: { iniciais: DadosPainel; 
         pedido,
         {
           pagamento: paga
-            ? { ...pagamento, pago: pagamento.pago + pagamento.saldo, saldo: 0, segundaMetade: 0, saldoPagoEm: new Date().toISOString(), saldoManual: true }
+            ? { ...pagamento, pago: pagamento.pago + pagamento.saldo, pagoComTaxa: pagamento.pagoComTaxa + comTaxa(pagamento.saldo, pagamento.taxaPercentual), saldo: 0, segundaMetade: 0, saldoPagoEm: new Date().toISOString(), saldoManual: true }
             : { ...pagamento, saldoPagoEm: null, saldoManual: false },
         },
         enviar(paga),

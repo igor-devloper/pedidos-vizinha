@@ -220,6 +220,17 @@ export function validatePedidoAgainstProduto(
   return { totalUnidades, totalTipos };
 }
 
+/**
+ * Quanto a loja recebe de um valor cobrado: a taxa é paga pelo cliente e fica com o Mercado Pago.
+ * Quem pagou tudo dá o total exato, sem centavo perdido no arredondamento das duas metades.
+ */
+export function valorSemTaxa(cobrado: number, total: number, method: MetodoPagamento) {
+  const { totalToCharge } = calculatePaymentAmounts(total, 100, method);
+  // A taxa já foi maior: pedido antigo pago inteiro também dá o total, nunca mais que ele.
+  if (cobrado > totalToCharge - 0.025) return total;
+  return Number((totalToCharge > 0 ? (cobrado * total) / totalToCharge : cobrado).toFixed(2));
+}
+
 type PedidoSummaryShape = Pick<
   Pedido,
   | "codigo"
@@ -374,7 +385,7 @@ export function buildWhatsappMessageForOwner(pedido: PedidoSummaryShape) {
       `📅 *Entrega:* ${formatDateTime(pedido.dataEntrega)}`,
       `💰 *Total do pedido:* ${formatCurrency(payment.subtotal)}`,
       `💳 *Pagamento:* ${pedido.metodoPagamentoLabel} (${pedido.percentualPagamento}% pago)`,
-      `   Pago agora: ${formatCurrency(payment.paidNow)}`,
+      `   Pago agora, sem a taxa: ${formatCurrency(payment.paidBase)}`,
       payment.remaining > 0 ? `   Restante: ${formatCurrency(payment.remaining)}` : "   Restante: R$ 0,00",
     ],
     pedido.observacoes ? `📝 *Observações:* ${pedido.observacoes}` : null,

@@ -7,7 +7,7 @@
 import { prisma } from "@/lib/db";
 import { createMercadoPagoPreference } from "@/lib/mercado-pago";
 import { getStatusAuditEvent, recordOrderEvent } from "@/lib/order-audit";
-import { calculatePaymentAmounts, formatCurrency } from "@/lib/pedidos";
+import { calculatePaymentAmounts, formatCurrency, valorSemTaxa } from "@/lib/pedidos";
 import { getBairrosDeEntrega } from "@/lib/business-hours";
 import { getDeliveryFee, type FulfillmentType } from "@/lib/delivery";
 import { sendCartOrderToPrintService } from "@/lib/print-service";
@@ -203,7 +203,7 @@ function buildCartOrderOwnerMessage(order: CartOrderWithItems) {
       ),
       `💰 *Total do pedido:* ${formatCurrency(Number(order.totalAmount))}`,
       `💳 *Pagamento:* ${order.paymentMethodLabel} (${order.saldoPagoAt ? 100 : order.paymentPercentage}% pago)`,
-      `   Pago agora: ${formatCurrency(Number(order.chargedAmount || order.totalAmount))}`,
+      `   Pago agora, sem a taxa: ${formatCurrency(valorSemTaxa(Number(order.chargedAmount || order.totalAmount), Number(order.totalAmount), order.paymentMethod))}`,
     ],
   ]);
 }
@@ -688,7 +688,7 @@ export async function editCartOrder({
   const fullCharge = calculatePaymentAmounts(totalAmount, 100, current.paymentMethod).totalToCharge;
   const normalizedPaidAmount = Number(paidAmount.toFixed(2));
   if (!Number.isFinite(normalizedPaidAmount) || normalizedPaidAmount < 0 || normalizedPaidAmount > fullCharge + 0.005) {
-    throw new Error(`O valor pago deve ficar entre R$ 0,00 e ${formatCurrency(fullCharge)}.`);
+    throw new Error(`O valor pago, sem a taxa, deve ficar entre R$ 0,00 e ${formatCurrency(totalAmount)}.`);
   }
   const paymentPercentage = fullCharge > 0 ? Math.min(100, Math.max(0, Math.round(normalizedPaidAmount / fullCharge * 100))) : 100;
 

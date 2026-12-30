@@ -21,7 +21,7 @@ function pedido(
     cliente: dados.cliente ?? `Cliente ${id}`, telefone: null, email: null, observacoes: null, criadoEm: "2026-12-20T12:00:00.000Z",
     dia: dados.dia ?? "2026-12-24", hora: dados.hora === undefined ? "17:00" : dados.hora,
     entrega: dados.entrega ? { endereco: "Rua A, 1", referencia: null, bairro: null, mapsUrl: null, taxa: 5, taxaCombinada: true } : null,
-    pagamento: { forma: "Pix", percentual: 100, total: 50, pago: 50, cobrado: 50, saldo: dados.saldo ?? 0, segundaMetade: dados.saldo ?? 0, saldoPagoEm: null, saldoManual: false, cobrancaSaldoEm: null, cupom: null },
+    pagamento: { forma: "Pix", percentual: 100, total: 50, pago: 50, pagoComTaxa: 50.5, cobrado: 50, cobradoComTaxa: 50.5, taxaPercentual: 1, saldo: dados.saldo ?? 0, segundaMetade: dados.saldo ?? 0, saldoPagoEm: null, saldoManual: false, cobrancaSaldoEm: null, cupom: null },
     itens: [{ id: `i${id}`, produtoId: null, nome: "Cento de salgados", nomeNaVenda: null, quantidade: unidades, unidades, precoUnitario: 1, subtotal: 50, sabores }],
     avisos: { cliente: null, loja: null, pronto: null, motoboy: null, impresso: null },
     provisao: { valor: 0, repassadaEm: null },

@@ -12,7 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { getAllowedSalgadoTypes } from "@/lib/cart-quantity";
-import { formatarReais } from "@/lib/painel/formato";
+import { comTaxa, formatarReais } from "@/lib/painel/formato";
 import type { PedidoPainel, ProdutoPainel } from "@/lib/painel/tipos";
 import { cn } from "@/lib/utils";
 
@@ -85,7 +85,8 @@ export function EditarPedido({ pedido, aoSair }: { pedido: PedidoPainel; aoSair:
   const [bairro, setBairro] = useState(pedido.entrega?.bairro ?? "");
   const [referencia, setReferencia] = useState(pedido.entrega?.referencia ?? "");
   const [lugar, setLugar] = useState<LugarGoogle | null>(null);
-  const [pago, setPago] = useState(pedido.pagamento.cobrado.toFixed(2));
+  const pagoOriginal = pedido.pagamento.cobrado.toFixed(2);
+  const [pago, setPago] = useState(pagoOriginal);
   const [salvando, setSalvando] = useState(false);
   const campoEndereco = useRef<HTMLInputElement>(null);
   const id = useId();
@@ -154,7 +155,9 @@ export function EditarPedido({ pedido, aoSair }: { pedido: PedidoPainel; aoSair:
             }
           : {}),
         scheduledAt: `${dia}T${hora}`,
-        paidAmount: Number(pago.replace(",", ".")),
+        // O painel mostra sem taxa; o banco guarda o valor cobrado. Sem mudança, vai o original, centavo por centavo.
+        paidAmount:
+          pago === pagoOriginal ? pedido.pagamento.cobradoComTaxa : comTaxa(Number(pago.replace(",", ".")), pedido.pagamento.taxaPercentual),
       });
       trocarPedido(salvo);
       toast.success("Pedido atualizado. O cliente recebe o resumo no WhatsApp.");
@@ -268,7 +271,7 @@ export function EditarPedido({ pedido, aoSair }: { pedido: PedidoPainel; aoSair:
           <Campo
             rotulo={pedido.status === "PENDENTE" ? "Valor cobrado agora (R$)" : "Quanto o cliente já pagou (R$)"}
             htmlFor={`${id}-pago`}
-            ajuda="O que faltar é cobrado quando o pedido ficar pronto."
+            ajuda="Sem a taxa do Mercado Pago. O que faltar é cobrado quando o pedido ficar pronto."
           >
             <Input
               id={`${id}-pago`}

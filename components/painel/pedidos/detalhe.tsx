@@ -80,7 +80,6 @@ function Conteudo({ pedido, aoEditar }: { pedido: PedidoPainel; aoEditar: () => 
   const cancelado = pedido.status === "CANCELADO";
   const podeEditar = pedido.chave.startsWith("c:") && !cancelado && !pagamento.saldoPagoEm;
   const indiceAtual = ETAPAS.findIndex((etapa) => etapa === pedido.status);
-  const taxaPagamento = Number((pagamento.pago + pagamento.saldo - pagamento.total).toFixed(2));
 
   return (
     <>
@@ -202,9 +201,11 @@ function Conteudo({ pedido, aoEditar }: { pedido: PedidoPainel; aoEditar: () => 
             <Linha nome="Total do pedido" forte>
               {formatarReais(pagamento.total)}
             </Linha>
-            {taxaPagamento > 0 ? <Linha nome={`Taxa do ${pagamento.forma}`}>{formatarReais(taxaPagamento)}</Linha> : null}
             {pagamento.cupom ? <Linha nome="Cupom">{pagamento.cupom}</Linha> : null}
             <Linha nome={`Pago (${pagamento.forma})`}>{formatarReais(pagamento.pago)}</Linha>
+            {pagamento.pagoComTaxa - pagamento.pago >= 0.01 ? (
+              <p className="text-xs text-muted-foreground">No comprovante do cliente: {formatarReais(pagamento.pagoComTaxa)}, com a taxa.</p>
+            ) : null}
             {pagamento.saldo > 0 && !cancelado ? (
               <div className="mt-2 flex items-baseline justify-between gap-4 rounded-lg bg-[#fff0c2] px-3 py-2 text-sm font-bold text-[#5c3d00]">
                 <dt>Falta receber</dt>
