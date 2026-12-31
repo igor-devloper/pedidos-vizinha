@@ -2,16 +2,20 @@ import { createBatcher } from "./agent/batcher.js";
 import { mergeInboundJobs } from "./agent/merge-jobs.js";
 import { processInboundMessage } from "./automation.js";
 import { config } from "./config.js";
-import { logMessage, markMessageSeen } from "./conversation-repository.js";
+import { listUnansweredMessages, logMessage, markMessageSeen } from "./conversation-repository.js";
 import { markInboundMessageIfNew } from "./inbound-dedupe.js";
 import { enrichInboundMedia } from "./media-understanding.js";
 import { emitWebhook } from "./webhook.js";
 import { logger } from "./logger.js";
 import type { InboundMessageJob } from "./types.js";
 
-async function runAutomation(job: InboundMessageJob) {
+async function runAutomation(job: InboundMessageJob, turn?: { hasNewer: () => boolean }) {
   try {
-    await processInboundMessage(job);
+    const outcome = await processInboundMessage(job, turn);
+    if (outcome === "refazer") {
+      logger.info({ instanceId: job.instanceId, remoteJid: job.remoteJid }, "Customer kept writing; answering everything together");
+      return outcome;
+    }
     logger.info(
       { instanceId: job.instanceId, remoteJid: job.remoteJid, messageId: job.messageId },
       "Automation pipeline completed"
@@ -25,11 +29,11 @@ async function runAutomation(job: InboundMessageJob) {
 const batcher = createBatcher<InboundMessageJob>({
   quietMs: config.batchQuietMs,
   maxWaitMs: config.batchMaxWaitMs,
-  onFlush: async (_key, jobs) => {
+  onFlush: async (_key, jobs, turn) => {
     if (jobs.length > 1) {
       logger.info({ remoteJid: jobs[0].remoteJid, messages: jobs.length }, "Answering a burst of messages at once");
     }
-    await runAutomation(mergeInboundJobs(jobs));
+    return runAutomation(mergeInboundJobs(jobs), turn);
   },
   onError: (key, error) => logger.error({ error, key }, "Batched conversation turn failed"),
 });
@@ -39,8 +43,22 @@ function isOwnerChat(remoteJid: string) {
   return Boolean(owner) && remoteJid.replace(/\D/g, "") === owner;
 }
 
-export async function flushPendingMessages() {
-  await batcher.flushAll();
+/** Mensagens que este processo já recebeu, só até a retomada rodar (para não responder duas vezes). */
+let receivedHere: Set<string> | null = new Set();
+
+/**
+ * O bot reiniciou com cliente esperando: a mensagem ficou no histórico, mas a espera para responder estava só na
+ * memória. Roda uma vez, logo depois de conectar, e responde o que ficou para trás.
+ */
+export async function resumeUnansweredConversations(instanceId: string) {
+  const alreadyHere = receivedHere;
+  if (!alreadyHere) return 0;
+  const messages = await listUnansweredMessages(instanceId, config.maxInboundAgeSeconds);
+  receivedHere = null;
+  const lost = messages.filter((job) => !alreadyHere.has(job.messageId) && !isOwnerChat(job.remoteJid));
+  for (const job of lost) batcher.push(`${job.instanceId}:${job.remoteJid}`, job);
+  if (lost.length) logger.info({ instanceId, messages: lost.length }, "Resuming messages left unanswered by a restart");
+  return lost.length;
 }
 
 export async function handleInboundMessage(job: InboundMessageJob) {
@@ -57,6 +75,7 @@ export async function handleInboundMessage(job: InboundMessageJob) {
     return;
   }
 
+  receivedHere?.add(job.messageId);
   const enrichedJob = await enrichInboundMedia(job);
 
   logger.info(

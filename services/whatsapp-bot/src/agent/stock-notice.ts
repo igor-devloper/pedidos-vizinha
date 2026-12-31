@@ -2,7 +2,8 @@
 // deixou de caber no pedido de quem ainda não confirmou e monta o aviso, sem depender do modelo.
 
 import { flavorKey, filterAvailableFlavors, isFlavorUnavailable, joinNames, productFlavorNames } from "../flavor-availability.js";
-import type { AgentProduct, CartLine } from "./cart.js";
+import { availableFlavors, type AgentProduct, type CartLine } from "./cart.js";
+import { stripAccents } from "./name-matching.js";
 
 export type Shortage = { tipo: string; pedido: number; livre: number };
 
@@ -23,6 +24,19 @@ export function stockShortage(products: AgentProduct[], lines: CartLine[]): Shor
     }
   }
   return [...wanted.values()].filter((item) => item.pedido > item.livre);
+}
+
+const ASKS_FLAVORS = /\bsabor(es)?\b|\b(o que|oq|quais|qual|quantos?|quantas?)\b[^?\n]*\b(tem|temos|tens|sobrou|resta|disponive\w*|opco\w*|salgad\w*)\b|\bdisponive\w*|\bduvida\b|\bsuger\w*|\btem\b[^\n]*\?/;
+
+/** Com estoque contado, a lista do que dá para vender vai pronta, com as quantidades: o modelo esquecia delas. */
+export function flavorsNotice(message: string, products: AgentProduct[]) {
+  if (!ASKS_FLAVORS.test(stripAccents(message).toLowerCase())) return null;
+  const free = new Map<string, number>();
+  for (const product of products.filter((entry) => String(entry.categoria) !== "COMBO")) {
+    for (const { nome, livre } of availableFlavors(product)) if (livre !== null) free.set(nome, livre);
+  }
+  if (!free.size) return null;
+  return `[Sistema] Se for falar de sabores, liste só estes, um por linha e SEMPRE com a quantidade:\n${[...free].map(([nome, livre]) => `• ${nome} (${livre} disponíveis)`).join("\n")}`;
 }
 
 /** Aviso para o cliente. Não diz que o pedido existe nem que o outro cliente pagou: só o que é certo. */

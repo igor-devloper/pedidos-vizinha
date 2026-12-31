@@ -1,6 +1,7 @@
 import { conversationKey, conversationKeys, PAUSE_SQL, RESUME_SQL, RESUMED_EVENT } from "./conversation-sql.js";
 import { db } from "./db.js";
 import { logger } from "./logger.js";
+import type { InboundMessageJob } from "./types.js";
 import { ensureWaSchema } from "./wa-schema.js";
 
 export type LogKind = "in" | "out" | "tool" | "event";
@@ -87,6 +88,35 @@ export async function hasOutboundMessage(instanceId: string, remoteJid: string) 
     [instanceId, conversationKey(remoteJid)]
   );
   return rows.length > 0;
+}
+
+/** Mensagens recentes de clientes sem nenhuma resposta depois, fora das conversas pausadas. Da mais antiga para a mais nova. */
+export async function listUnansweredMessages(instanceId: string, maxAgeSeconds: number): Promise<InboundMessageJob[]> {
+  if (!db) return [];
+  await ensureWaSchema();
+  const { rows } = await db.query<{ remote_jid: string; content: string; meta: { messageId?: string; mediaKind?: "audio" | "image" } | null; created_at: Date; phone: string | null }>(
+    `SELECT l."remote_jid", l."content", l."meta", l."created_at", d."phone"
+     FROM "wa_message_log" l
+     LEFT JOIN "WhatsappOrderDraft" d ON d."instanceId" = l."instance_id" AND d."remoteJid" = l."remote_jid"
+     WHERE l."instance_id" = $1::text AND l."kind" = 'in' AND l."created_at" > now() - make_interval(secs => $2::double precision)
+       AND NOT EXISTS (SELECT 1 FROM "wa_message_log" o WHERE o."instance_id" = l."instance_id" AND o."remote_jid" = l."remote_jid"
+                       AND o."kind" = 'out' AND o."id" > l."id")
+       AND NOT EXISTS (SELECT 1 FROM "wa_conversation" c WHERE c."instance_id" = l."instance_id" AND c."paused_until" > now()
+                       AND c."remote_jid" IN (l."remote_jid", d."phone" || '@s.whatsapp.net'))
+     ORDER BY l."id"`,
+    [instanceId, maxAgeSeconds]
+  );
+  return rows.map((row) => ({
+    instanceId,
+    remoteJid: row.remote_jid,
+    remoteJidAlt: row.phone && !row.remote_jid.startsWith(row.phone) ? `${row.phone}@s.whatsapp.net` : undefined,
+    phoneNumber: row.phone || undefined,
+    text: row.content,
+    originalText: row.content,
+    mediaKind: row.meta?.mediaKind,
+    messageId: row.meta?.messageId ?? "",
+    receivedAt: row.created_at.toISOString(),
+  }));
 }
 
 /** O bot mandou uma mensagem com este texto nos últimos dias? */

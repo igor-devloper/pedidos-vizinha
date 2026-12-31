@@ -37,8 +37,8 @@ const chat = (text: string, idle: number, now = NOW): ReminderCandidate["message
 const base = (patch: Partial<ReminderCandidate> = {}): ReminderCandidate => ({ draft: draft(), order: null, messages: chat("100 coxinhas", 40), sent: [], ...patch });
 const decide = (candidate: ReminderCandidate, now = NOW, overrides = {}) => decideReminder(candidate, [cento], storeInfo(now, overrides), now);
 
-test("30 minutos parado: lembra o pedido e pede de uma vez tudo o que falta", () => {
-  assert.equal(decide(base({ messages: chat("100 coxinhas", 20) })), null);
+test("15 minutos parado: lembra o pedido e pede de uma vez tudo o que falta", () => {
+  assert.equal(decide(base({ messages: chat("100 coxinhas", 14) })), null);
   const reminder = decide(base())!;
   assert.equal(reminder.step, 1);
   assert.match(reminder.texts[0], /Oi, Maria!/);
@@ -87,6 +87,10 @@ test("o dia escolhido fechou depois: avisa e oferece outros dias abertos", () =>
 
 test("pedido criado e não pago: reenvia o Pix; comprovante enviado ou Pix vencido não recebe cobrança", () => {
   const order = { id: "o1", code: "C123", amount: 50.5, createdAt: minutesAgo(45), pix: "00020126PIX", pixExpiresAt: null, checkoutUrl: null };
+  assert.equal(decide(base({ order: { ...order, createdAt: minutesAgo(9) }, messages: chat("sim", 9) })), null);
+  assert.equal(decide(base({ order: { ...order, createdAt: minutesAgo(11) }, messages: chat("sim", 11) }))!.kind, "pagamento");
+  const night = at("2026-10-16T21:30:00");
+  assert.equal(decide(base({ order: { ...order, createdAt: minutesAgo(11, night) }, messages: chat("sim", 11, night) }), night)!.kind, "pagamento");
   const reminder = decide(base({ order, messages: chat("sim", 46) }))!;
   assert.equal(reminder.kind, "pagamento");
   assert.match(reminder.texts[0], /#C123.*R\$\s50,50/s);
@@ -99,7 +103,7 @@ test("pedido criado e não pago: reenvia o Pix; comprovante enviado ou Pix venci
 
 test("retomar o bot libera o lembrete, contando a partir da retomada", () => {
   const messages: ReminderCandidate["messages"] = [...chat("100% pix", 60), { kind: "out", content: "[Vizinha] É pra 12h mesmo?", createdAt: minutesAgo(50) }];
-  assert.equal(decide(base({ messages, resumedAt: minutesAgo(20) })), null);
+  assert.equal(decide(base({ messages, resumedAt: minutesAgo(12) })), null);
   assert.equal(decide(base({ messages, resumedAt: minutesAgo(35) }))!.step, 1);
   // Escreveu de novo depois de retomar: a conversa é dela.
   assert.equal(decide(base({ messages, resumedAt: minutesAgo(55) })), null);

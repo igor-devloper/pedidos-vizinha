@@ -915,7 +915,7 @@ async function handleLeadFunnel(job: InboundMessageJob, lead: BotLead) {
   return false;
 }
 
-export async function processInboundMessage(job: InboundMessageJob) {
+export async function processInboundMessage(job: InboundMessageJob, turn?: { hasNewer: () => boolean }): Promise<void | "refazer"> {
   const normalized = normalizeText(job.text);
   const hasMeaningfulText = hasMeaningfulInboundText(job);
   logger.info(
@@ -969,8 +969,7 @@ export async function processInboundMessage(job: InboundMessageJob) {
     const turnDraft = expired
       ? (await patchDraft(fresh.id, { lastCustomerMessageAt: job.receivedAt })) ?? fresh
       : draft;
-    await handleAgentTurn(job, lead, turnDraft, { draftExpired: expired });
-    return;
+    return handleAgentTurn(job, lead, turnDraft, { draftExpired: expired, hasNewer: turn?.hasNewer });
   }
 
   if (!lead) {

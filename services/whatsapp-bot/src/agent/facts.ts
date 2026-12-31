@@ -2,10 +2,11 @@
 // contra os erros vistos em conversas reais: endereço inventado, "não entregamos" em bairro atendido
 // e marcações internas copiadas do histórico para a resposta.
 
-import { describeCento, describeRule, finalUnitPrice, lotSize, usesUnits, type AgentProduct } from "./cart.js";
-import { filterAvailableFlavors, flavorKey, joinNames } from "../flavor-availability.js";
+import { availableFlavors, describeCento, describeRule, finalUnitPrice, lotSize, usesUnits, type AgentProduct } from "./cart.js";
+import { joinNames } from "../flavor-availability.js";
 import { checkDeliveryArea, type DeliveryAreaFee } from "./delivery-area.js";
 import { stripAccents } from "./name-matching.js";
+import { reais, spokenPrices } from "./preco.js";
 
 const money = (value: number) => value.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const feeText = (value: number) => (value > 0 ? money(value) : "grátis");
@@ -15,6 +16,7 @@ function productFact(product: AgentProduct) {
   const price = money(finalUnitPrice(product));
   const parts = usesUnits(product)
     ? [
+        `PREÇO PARA DIZER: ${spokenPrices(product).map((item) => `${item.text} ${reais(item.price)}`).join("; ")}`,
         `${price} a cada ${product.totalUnidades} unidades`,
         `mínimo ${lotSize(product)}; acima disso vale QUALQUER quantidade (preço proporcional)`,
       ]
@@ -27,7 +29,8 @@ function productFact(product: AgentProduct) {
   if (String(product.categoria) === "COMBO" && soldOut.length) {
     parts.push(`INDISPONÍVEL HOJE (acabou: ${joinNames(soldOut)}); não anote este combo`);
   } else if (product.precisaSelecaoDeTipos && String(product.categoria) !== "COMBO" && product.saboresSugeridos.length) {
-    const available = filterAvailableFlavors(product.saboresSugeridos, soldOut);
+    const stock = availableFlavors(product);
+    const available = stock.map((item) => item.nome);
     parts.push(`sabores de hoje: ${available.length ? available.join(", ") : "nenhum"}`);
     const nicknames = available.flatMap((name) => {
       const others = (product.saboresApelidos?.[name] ?? []).filter((other) => other.length <= 30);
@@ -35,9 +38,9 @@ function productFact(product: AgentProduct) {
     });
     if (nicknames.length) parts.push(`outros nomes do mesmo sabor (temos, não diga que não): ${nicknames.join("; ")}`);
     if (product.saboresLivres && available.length) {
-      parts.push(`ESTOQUE (máximo que dá para vender): ${available.map((name) => `${name} ${product.saboresLivres![flavorKey(name)] ?? 0}`).join(", ")}`);
+      parts.push(`ESTOQUE (quantidade disponível, máximo que dá para vender): ${stock.map((item) => `${item.nome} ${item.livre}`).join(", ")}`);
     }
-    if (soldOut.length) parts.push(`ACABOU HOJE (não anote, não ofereça): ${joinNames(soldOut)}`);
+    if (soldOut.length) parts.push(`ACABOU HOJE (não anote; só fale disso se o cliente pedir este sabor): ${joinNames(soldOut)}`);
   }
   parts.push(product.permitePagamentoParcial ? "aceita pagar 50% ou 100%" : "só pagamento de 100%");
   return `- ${product.nome}: ${parts.join(" | ")}`;

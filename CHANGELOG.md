@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-31 - WhatsApp: resposta mais rápida, lembretes e cardápio novo
+
+- O bot espera 6 segundos, e não 15, antes de responder (`BATCH_QUIET_MS`). Se o cliente escreve mais enquanto o modelo pensa, sai uma resposta só, com tudo.
+- Pix ou link enviado e não pago: lembrete em 10 minutos, até as 22h. Pedido começado e parado: 15 minutos.
+- Pedido pronto: lembrete 15 minutos depois do aviso, com endereço, horário e o que falta pagar. Não vai para quem já respondeu nem para entrega sem valor em aberto (`pedido-pronto.ts`).
+- Cardápio com o preço do cento primeiro e só os sabores disponíveis, com a quantidade quando há estoque contado. O que acabou só é citado se o cliente pedir.
+- Preço respondido na medida da pergunta ("O cento é 100 reais!"), calculado pelo código (`agent/preco.ts`). Valor inventado escrito como "90 reais" também é barrado.
+- Reiniciar o bot não perde mais mensagem de cliente: ao conectar, responde o que ficou sem resposta nos últimos 10 minutos.
+
 ## 2026-12-30 - Aviso automático de vagas ao salvar o estoque
 
 - Uma lista de clientes que ouviram "encerrado" fica esperando. Ao salvar uma nova contagem, o bot avisa um por vez, a cada 2 minutos, com os salgados livres naquele momento.

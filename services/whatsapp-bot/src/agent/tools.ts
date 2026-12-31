@@ -1,7 +1,9 @@
 import {
+  availableFlavors,
   describeCart,
   describeRule,
   finalUnitPrice,
+  isSellable,
   findProduct,
   lotSize,
   maxTypesFor,
@@ -21,11 +23,12 @@ import {
   resolveDate,
   toInstant,
 } from "./dates.js";
-import { filterAvailableFlavors, joinNames } from "../flavor-availability.js";
+import { joinNames } from "../flavor-availability.js";
 import { keepSpokenAddress } from "./address-check.js";
 import { inventedFlavors } from "./flavor-check.js";
 import { checkDeliveryArea, deliveryFeesFrom, LOCAL_DELIVERY_FEES } from "./delivery-area.js";
 import { resolveFlavors, stripAccents } from "./name-matching.js";
+import { precoCurto, priceForUnits, reais, spokenPrices } from "./preco.js";
 import type { SiteApi } from "./site-api.js";
 import { describeDraft, formatScheduledAt, missingFields, parseLines, type DraftState } from "./state.js";
 
@@ -98,31 +101,40 @@ export function isClearConfirmation(input: string, paymentMethod?: string | null
 }
 
 export function buildMenuMessage(products: AgentProduct[], business: ToolDeps["business"]) {
-  const blocks = products.map((product) => {
+  // Só o que dá para vender: o que acabou não entra.
+  const blocks = products.filter(isSellable).map((product) => {
     const price = finalUnitPrice(product);
     const original = Number(product.preco);
-    const promo = product.emPromocao && price < original ? ` (de ${money(original)})` : "";
-    const unitsLabel = usesUnits(product)
-      ? `${money(price)}${promo} a cada ${product.totalUnidades} unidades`
-      : `${money(price)}${promo}`;
-    const lines = [`*${product.nome}* — ${unitsLabel}`];
-    if (usesUnits(product)) lines.push(`Mínimo: ${lotSize(product)} unidades (a partir disso, a quantidade que quiser)`);
+    const promo = product.emPromocao && price < original;
+    const lot = lotSize(product);
+    const lines = [`🥟 *${product.nome}*`];
+    const prices = spokenPrices(product);
+    if (prices.length) {
+      const [main, ...others] = prices;
+      const before = promo ? ` (de ${precoCurto(Number(((original * main.units) / product.totalUnidades).toFixed(2)))})` : "";
+      lines.push(`💰 *${precoCurto(main.price)}* ${main.text}${before}`);
+      if (lot < 100) lines.push(`✅ Aceitamos a partir de *${lot} unidades* (${precoCurto(priceForUnits(product, lot))})`);
+      else if (!others.length) lines.push(`✅ A partir de *${lot} unidades*`);
+    } else {
+      lines.push(`💰 *${precoCurto(price)}*${usesUnits(product) ? ` a cada ${product.totalUnidades} unidades` : ` (${product.totalUnidades} unidades)`}${promo ? ` (de ${precoCurto(original)})` : ""}`);
+      if (usesUnits(product)) lines.push(`✅ A partir de *${lot} unidades*`);
+    }
+    if (String(product.categoria) === "COMBO") return lines.join("\n");
     const rule = describeRule(product);
-    if (rule) lines.push(lotSize(product) === 50 && usesUnits(product) ? `${rule} No cento (100), até ${maxTypesFor(product, { requestedUnits: 100, quantity: 1 })}.` : rule);
-    if (String(product.categoria) === "COMBO" && product.saboresIndisponiveis?.length) {
-      lines.push(`Indisponível hoje (acabou: ${product.saboresIndisponiveis.join(", ")})`);
-    } else if (product.precisaSelecaoDeTipos && product.saboresSugeridos.length && String(product.categoria) !== "COMBO") {
-      const available = filterAvailableFlavors(product.saboresSugeridos, product.saboresIndisponiveis ?? []);
-      if (available.length) lines.push(`Sabores: ${available.join(", ")}`);
-      if (product.saboresIndisponiveis?.length) lines.push(`Hoje não temos: ${product.saboresIndisponiveis.join(", ")}`);
+    if (rule) lines.push(`🎨 ${rule}${usesUnits(product) && lot < 100 ? ` No cento, até ${maxTypesFor(product, { requestedUnits: 100, quantity: 1 })}.` : ""}`);
+    const flavors = product.precisaSelecaoDeTipos ? availableFlavors(product) : [];
+    if (flavors.length) {
+      lines.push("", flavors.some((item) => item.livre !== null) ? "😋 *Temos agora:*" : "😋 *Sabores:*");
+      lines.push(...flavors.map((item) => `• ${item.nome}${item.livre === null ? "" : ` (${item.livre} disponíveis)`}`));
     }
     return lines.join("\n");
   });
 
   return [
-    `*Cardápio da ${business.name}* 😋`,
-    ...blocks,
-    `Com fotos, é só olhar aqui: ${business.cardapioUrl}`,
+    `💜 *Cardápio da ${business.name}* 💜`,
+    ...(blocks.length ? blocks : ["Me conta o que você procura e para quando, que eu vejo com a Vizinha para você. 😊"]),
+    `📸 Veja as fotos: ${business.cardapioUrl}`,
+    ...(blocks.length ? ["Qual vai ser? Me diz os sabores e a quantidade que eu monto tudo para você! 😍"] : []),
   ].join("\n\n");
 }
 
@@ -398,12 +410,13 @@ async function viewMenu(deps: ToolDeps): Promise<ToolResult> {
         nome: product.nome,
         descricao: product.descricao,
         preco: money(price),
+        precoParaDizer: spokenPrices(product).map((item) => `${item.text}: ${reais(item.price)}`),
         precoOriginal: product.emPromocao && price < Number(product.preco) ? money(Number(product.preco)) : undefined,
         vendidoPor: usesUnits(product) ? `unidades (preço para ${product.totalUnidades} un, proporcional acima do mínimo)` : "pacote fechado",
         minimoDeUnidades: usesUnits(product) ? lotSize(product) : product.totalUnidades,
         regraDeSabores: describeRule(product) || "sem escolha de sabores",
-        sabores: String(product.categoria) === "COMBO" ? [] : filterAvailableFlavors(product.saboresSugeridos, product.saboresIndisponiveis ?? []),
-        esgotadosHoje: product.saboresIndisponiveis?.length ? product.saboresIndisponiveis : undefined,
+        sabores: String(product.categoria) === "COMBO" ? [] : availableFlavors(product).map((item) => (item.livre === null ? item.nome : `${item.nome} (${item.livre} disponíveis)`)),
+        soFaleSeOClientePedir_acabouHoje: product.saboresIndisponiveis?.length ? product.saboresIndisponiveis : undefined,
         composicaoDoCombo: String(product.categoria) === "COMBO" ? product.comboItens : undefined,
         aceitaPagar50PorCento: product.permitePagamentoParcial,
         antecedenciaMinimaHoras: product.antecedenciaMinimaHoras ?? "regra da loja",

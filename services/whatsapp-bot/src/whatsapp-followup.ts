@@ -7,6 +7,8 @@ import { instanceManager } from "./instance-manager.js";
 import { logger } from "./logger.js";
 import { claimReminder, hasNewerCustomerMessage, listIdleConversations, releaseReminder } from "./order-reminder-repository.js";
 import { decideReminder, decideStockNotice } from "./order-reminders.js";
+import { readyReminderText } from "./pedido-pronto.js";
+import { listReadyOrders } from "./pedido-pronto-repository.js";
 import { listActiveProducts } from "./product-repository.js";
 import { claimDueWhatsappOffers, patchDraft } from "./whatsapp-draft-repository.js";
 
@@ -73,6 +75,34 @@ export async function processOrderReminders(
   return count;
 }
 
+/** Pedido pronto há 15 minutos e o cliente não respondeu: lembra uma vez. `send` é trocável para testar. */
+export async function processReadyReminders(send: (number: string, text: string) => Promise<unknown>, now = new Date()) {
+  const orders = await listReadyOrders((orderId) => `${config.appUrl}/checkout/saldo/${encodeURIComponent(orderId)}`, now);
+  const address = [config.pickupAddress, config.pickupReference].filter(Boolean).join(" — ");
+  let count = 0;
+  for (const order of orders) {
+    const text = readyReminderText(order, address, now);
+    if (!text) continue;
+    const reminder = { kind: "pronto" as const, step: 1 as const, anchor: order.notifiedAt.toISOString() };
+    if (!(await claimReminder(`pedido:${order.id}`, reminder))) continue;
+    try {
+      await send(order.customerPhone, text);
+      count += 1;
+    } catch (error) {
+      logger.error({ error, orderId: order.id }, "Failed to send a ready-order reminder");
+      await releaseReminder(`pedido:${order.id}`, reminder);
+    }
+  }
+  return count;
+}
+
+async function runReadyReminders() {
+  const instanceId = instanceManager.getRuntimeSummary().find((runtime) => runtime.open)?.id;
+  if (!instanceId) return;
+  const count = await processReadyReminders((number, text) => instanceManager.sendText(instanceId, number, text));
+  if (count) logger.info({ count }, "Ready-order reminders sent");
+}
+
 let remindersRunning = false;
 
 async function runReminders() {
@@ -83,6 +113,11 @@ async function runReminders() {
     if (count) logger.info({ count }, "Order reminders sent");
   } catch (error) {
     logger.error({ error }, "Order reminders round failed");
+  }
+  try {
+    await runReadyReminders();
+  } catch (error) {
+    logger.error({ error }, "Ready-order reminders round failed");
   } finally {
     remindersRunning = false;
   }

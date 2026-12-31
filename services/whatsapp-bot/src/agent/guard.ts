@@ -3,18 +3,21 @@
 
 import type { AgentProduct } from "./cart.js";
 import { finalUnitPrice } from "./cart.js";
+import { spokenPrices } from "./preco.js";
 
-const MONEY = /R\$\s*(\d{1,3}(?:\.\d{3})*(?:,\d{1,2})?|\d+(?:,\d{1,2})?)/gi;
+const AMOUNT = "(\\d{1,3}(?:\\.\\d{3})+(?:,\\d{1,2})?|\\d+(?:,\\d{1,2})?)";
+/** "R$ 100,00" ou "100 reais". */
+const MONEY = new RegExp(`R\\$\\s*${AMOUNT}|(?<![\\d.,])${AMOUNT}\\s*reais\\b`, "gi");
 
 function toNumber(raw: string) {
   return Number(raw.replace(/\./g, "").replace(",", "."));
 }
 
-/** Todos os valores "R$ ..." escritos em um texto. */
+/** Todos os valores em dinheiro escritos em um texto ("R$ 85,00", "85 reais"). */
 export function extractMoney(text: string) {
   const values: number[] = [];
   for (const match of text.matchAll(MONEY)) {
-    const value = toNumber(match[1]);
+    const value = toNumber(match[1] ?? match[2]);
     if (Number.isFinite(value)) values.push(Number(value.toFixed(2)));
   }
   return values;
@@ -26,6 +29,7 @@ export function catalogMoney(products: AgentProduct[]) {
   for (const product of products) {
     allowed.add(Number(Number(product.preco).toFixed(2)));
     allowed.add(finalUnitPrice(product));
+    for (const item of spokenPrices(product)) allowed.add(item.price);
   }
   return allowed;
 }

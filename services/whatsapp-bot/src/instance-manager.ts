@@ -22,7 +22,7 @@ import { instanceStore } from "./instance-store.js";
 import { updateLeadByRemoteJid } from "./lead-repository.js";
 import { logger } from "./logger.js";
 import { enrichInboundMedia } from "./media-understanding.js";
-import { handleInboundMessage } from "./message-pipeline.js";
+import { handleInboundMessage, resumeUnansweredConversations } from "./message-pipeline.js";
 import { describeOwnerMessage } from "./owner-message.js";
 import { quotedText } from "./quoted-message.js";
 import { qrStore } from "./qr-store.js";
@@ -33,6 +33,7 @@ import { formatWhatsAppText } from "./whatsapp-format.js";
 const LOCK_TTL_MS = 30_000;
 const LOCK_RENEW_MS = 10_000;
 const STANDBY_RETRY_MS = 5_000;
+const RESUME_AFTER_CONNECT_MS = 5_000;
 const SHUTDOWN_STEP_TIMEOUT_MS = 5_000;
 
 const processOwnerId = `${process.env.RAILWAY_DEPLOYMENT_ID || hostname()}-${process.pid}-${randomUUID().slice(0, 8)}`;
@@ -246,6 +247,12 @@ class InstanceManager {
           { instanceId, connectedJid, connectedNumber },
           "WhatsApp instance connected"
         );
+        // Espera as mensagens guardadas pelo WhatsApp chegarem antes de ver quem ficou sem resposta.
+        setTimeout(() => {
+          void resumeUnansweredConversations(instanceId).catch((error) => {
+            logger.error({ error, instanceId }, "Could not resume unanswered conversations");
+          });
+        }, RESUME_AFTER_CONNECT_MS).unref();
       }
 
       if (connection === "close") {
@@ -315,8 +322,9 @@ class InstanceManager {
           continue;
         }
 
-        // "append" são mensagens antigas sincronizadas; só "notify" é conversa nova.
-        if (event.type !== "notify") {
+        // O que chegou com o bot reiniciando vem como "append", junto com sincronização antiga. A hora separa os
+        // dois; sem hora, só "notify" é conversa nova.
+        if (event.type !== "notify" && !message.messageTimestamp) {
           continue;
         }
 

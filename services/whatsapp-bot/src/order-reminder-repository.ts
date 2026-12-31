@@ -92,8 +92,10 @@ export async function listIdleConversations(minIdleMinutes: number, checkoutUrl:
   return found;
 }
 
+type ReminderKey = Pick<Reminder, "anchor" | "step"> & { kind: ReminderKind | "pronto" };
+
 /** Reserva o lembrete antes de enviar: dois processos nunca mandam o mesmo. */
-export async function claimReminder(draftId: string, reminder: Reminder) {
+export async function claimReminder(draftId: string, reminder: ReminderKey) {
   if (!db) return false;
   const { rows } = await db.query(
     `INSERT INTO "wa_order_reminder" ("draft_id", "anchor", "step", "kind") VALUES ($1::text, $2::text, $3::int, $4::text)
@@ -103,7 +105,7 @@ export async function claimReminder(draftId: string, reminder: Reminder) {
   return rows.length > 0;
 }
 
-export async function releaseReminder(draftId: string, reminder: Reminder) {
+export async function releaseReminder(draftId: string, reminder: ReminderKey) {
   if (!db) return;
   await db.query(`DELETE FROM "wa_order_reminder" WHERE "draft_id" = $1::text AND "anchor" = $2::text AND "step" = $3::int`, [
     draftId, reminder.anchor, reminder.step,
