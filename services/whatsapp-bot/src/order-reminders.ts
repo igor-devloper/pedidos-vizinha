@@ -27,8 +27,10 @@ export type ReminderCandidate = {
 export type Reminder = { kind: ReminderKind; step: 1 | 2; anchor: string; clearSchedule: boolean; texts: string[] };
 
 const MINUTE = 60_000;
-export const FIRST_AFTER_MINUTES = 30;
-/** Retirada ou entrega em menos de 2 horas: esperar 30 minutos seria tarde demais. */
+export const FIRST_AFTER_MINUTES = 15;
+/** Pix (ou link) enviado e não pago. O Pix vence em 2 horas: precisa ser cedo. */
+export const PAYMENT_AFTER_MINUTES = 10;
+/** Retirada ou entrega em menos de 2 horas: esperar mais seria tarde. */
 const SOON_AFTER_MINUTES = 10;
 const SOON_WINDOW_MINUTES = 2 * 60;
 const SECOND_AFTER_MINUTES = 4 * 60;
@@ -38,6 +40,8 @@ const MAX_IDLE_HOURS = 24;
 const MAX_PER_DAY = 3;
 const DAY_START_HOUR = 8;
 const DAY_END_HOUR = 20;
+/** Quem acabou de receber o Pix está com o celular na mão: aqui dá para lembrar até mais tarde. */
+const PAYMENT_END_HOUR = 22;
 
 const GAVE_UP = /^\s*n(ao)?\s*[.!]*\s*$|\bnao (quero|preciso|precisa|vou querer|da certo|vai dar|rola|obrigad\w*)\b|\bcancel\w*|\bdesist\w*|\bdeixa (pra|para) (la|proxima|outr\w*)|\bfica (pra|para) (a )?(proxima|outr\w*)|\bso (pro|para o|pra o)? ?natal\b/;
 const WILL_RETURN = /\b(depois|mais tarde|vou (ver|pensar|pesquisar|falar|conferir|confirmar|olhar)|(te|lhe) (aviso|falo|retorno|chamo|confirmo)|qualquer coisa|obrigad\w*|obg|valeu)\b/;
@@ -90,7 +94,7 @@ export function decideStockNotice(candidate: ReminderCandidate, products: AgentP
 export function decideReminder(candidate: ReminderCandidate, products: AgentProduct[], info: StoreInfo, now: Date): Reminder | null {
   const { draft, order, messages } = candidate;
   const { hour } = localParts(now);
-  if (hour < DAY_START_HOUR || hour >= DAY_END_HOUR) return null;
+  if (hour < DAY_START_HOUR || hour >= (order ? PAYMENT_END_HOUR : DAY_END_HOUR)) return null;
   if (candidate.sent.length >= MAX_PER_DAY) return null;
 
   // Só quando a bola está com o cliente, e sem a Vizinha na conversa.
@@ -122,7 +126,7 @@ export function decideReminder(candidate: ReminderCandidate, products: AgentProd
   const soft = !order && said.some((text) => WILL_RETURN.test(text));
   const scheduled = draft.scheduledAt ? new Date(draft.scheduledAt).getTime() : 0;
   const soon = scheduled > now.getTime() && scheduled - since < SOON_WINDOW_MINUTES * MINUTE;
-  if (idleMinutes < (soft ? SOFT_WAIT_MINUTES : soon ? SOON_AFTER_MINUTES : FIRST_AFTER_MINUTES)) return null;
+  if (idleMinutes < (order ? PAYMENT_AFTER_MINUTES : soft ? SOFT_WAIT_MINUTES : soon ? SOON_AFTER_MINUTES : FIRST_AFTER_MINUTES)) return null;
   if (first && (now.getTime() - first.sentAt.getTime()) / MINUTE < SECOND_AFTER_MINUTES) return null;
   // Quem disse que volta a falar recebe um lembrete só.
   if (soft && step === 2) return null;
@@ -139,7 +143,7 @@ export function decideReminder(candidate: ReminderCandidate, products: AgentProd
       return {
         kind, step, anchor, clearSchedule: false,
         texts: [
-          `${hello} Seu pedido *#${order.code}* está salvo, só falta o Pix de *${money(order.amount)}* para a gente confirmar.\n\n${proof}\n\nO código para copiar e colar vai aqui embaixo:`,
+          `${hello} Seu pedido *#${order.code}* está quase lá! 💜 Só falta o Pix de *${money(order.amount)}* para eu confirmar.\n\nPrecisa de ajuda para pagar? Me chama aqui. ${proof}\n\nO código para copiar e colar vai aqui embaixo:`,
           order.pix,
         ],
       };

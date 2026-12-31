@@ -271,10 +271,10 @@ test("novo pedido depois de um pedido criado recomeça o rascunho", async () => 
 
 test("cardápio: mensagem curta com preço atual, mínimo, regra e sabores vindos do banco", () => {
   const message = buildMenuMessage([cento, meio], { name: "Vizinha Salgateria", cardapioUrl: "https://x/cardapio", pickupAddress: "", });
-  assert.match(message, /\*Cento Tradicional\* — R\$\s85,00 \(de R\$\s90,00\) a cada 100 unidades/);
-  assert.match(message, /Mínimo: 100 unidades/);
+  assert.match(message, /\*Cento Tradicional\*\n💰 \*R\$ 85\* o cento \(de R\$ 90\)/);
+  assert.match(message, /A partir de \*100 unidades\*/);
   assert.match(message, /A cada 100 unidades você escolhe até 4 sabores\./);
-  assert.match(message, /Sabores: Pastel frito, Pastel frito açucarado/);
+  assert.match(message, /Sabores:\*\n• Pastel frito\n• Pastel frito açucarado/);
   assert.match(message, /A cada 50 unidades você escolhe até 2 sabores\./);
   assert.ok(message.length < 1500);
 });

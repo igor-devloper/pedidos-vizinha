@@ -61,8 +61,8 @@ export const config = {
   qrTtlSeconds: Number(process.env.QR_TTL_SECONDS || 60),
   // "tools" = agente com ferramentas validadas em código; "legacy" = fluxo antigo (volta rápida se algo falhar).
   agentMode: readOptional("WHATSAPP_AGENT_MODE", "tools") === "legacy" ? ("legacy" as const) : ("tools" as const),
-  batchQuietMs: readNumber("BATCH_QUIET_MS", 15_000),
-  batchMaxWaitMs: readNumber("BATCH_MAX_WAIT_MS", 45_000),
+  batchQuietMs: readNumber("BATCH_QUIET_MS", 6_000),
+  batchMaxWaitMs: readNumber("BATCH_MAX_WAIT_MS", 20_000),
   handoffPauseHours: readNumber("HANDOFF_PAUSE_HOURS", 6),
   draftTtlHours: readNumber("DRAFT_TTL_HOURS", 24),
   /** Lembrete para quem parou no meio do pedido ou não pagou. ORDER_REMINDERS=off desliga. */

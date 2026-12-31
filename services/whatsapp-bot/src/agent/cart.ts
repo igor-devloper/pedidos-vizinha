@@ -3,7 +3,7 @@ import {
   getAllowedSalgadoTypes,
   validateCartItemQuantities,
 } from "../order-quantity.js";
-import { flavorKey, flavorSoldOutMessage, isFlavorUnavailable, joinNames, productFlavorNames } from "../flavor-availability.js";
+import { filterAvailableFlavors, flavorKey, flavorSoldOutMessage, isFlavorUnavailable, joinNames, productFlavorNames } from "../flavor-availability.js";
 import { toUnits, type QuantityKind } from "./cento.js";
 import { matchName, resolveFlavors, type FlavorRequest } from "./name-matching.js";
 
@@ -60,7 +60,7 @@ export function describeCento(product: AgentProduct) {
   const lot = lotSize(product);
   return [[100, "um cento"], [50, "meio cento"]]
     .filter(([units]) => Number(units) >= lot)
-    .map(([units, name]) => `${name} = ${units} unidades, até ${getAllowedSalgadoTypes(Number(units), product.maxTiposSalgado, lot)} sabores`)
+    .map(([units, name]) => `${name} = ${units} unidades, até ${flavorCount(getAllowedSalgadoTypes(Number(units), product.maxTiposSalgado, lot))}`)
     .join("; ");
 }
 
@@ -92,13 +92,15 @@ export function maxTypesFor(product: AgentProduct, line: Pick<CartLine, "request
     : product.maxTiposSalgado * line.quantity;
 }
 
+export const flavorCount = (count: number) => `${count} ${count === 1 ? "sabor" : "sabores"}`;
+
 export function describeRule(product: AgentProduct) {
   if (!product.precisaSelecaoDeTipos) return "";
   if (String(product.categoria) === "COMBO") return "Composição fixa, não precisa escolher sabores.";
   const lot = lotSize(product);
   return usesUnits(product)
-    ? `A cada ${lot} unidades você escolhe até ${product.maxTiposSalgado} sabores.`
-    : `Você escolhe até ${product.maxTiposSalgado} sabores.`;
+    ? `A cada ${lot} unidades você escolhe até ${flavorCount(product.maxTiposSalgado)}.`
+    : `Você escolhe até ${flavorCount(product.maxTiposSalgado)}.`;
 }
 
 const isCombo = (product: AgentProduct) => String(product.categoria) === "COMBO";
@@ -420,6 +422,20 @@ export function describeCart(products: AgentProduct[], lines: CartLine[]) {
     totalNumero: totalRounded,
     todosCompletos: items.length > 0 && items.every((item) => item.completo),
   };
+}
+
+/** Só o que dá para vender agora, com a quantidade quando há controle de estoque (null = sem limite). */
+export function availableFlavors(product: AgentProduct) {
+  return filterAvailableFlavors(product.saboresSugeridos, product.saboresIndisponiveis ?? []).flatMap((nome) => {
+    const livre = product.saboresLivres ? product.saboresLivres[flavorKey(nome)] ?? 0 : null;
+    return livre === null || livre > 0 ? [{ nome, livre }] : [];
+  });
+}
+
+/** Produto sem nenhum sabor, ou combo com item em falta: não aparece no cardápio. */
+export function isSellable(product: AgentProduct) {
+  if (isCombo(product)) return !product.saboresIndisponiveis?.length;
+  return !product.precisaSelecaoDeTipos || !product.saboresSugeridos.length || availableFlavors(product).length > 0;
 }
 
 /** Junta ao cardápio o que o site diz que ainda dá para vender. */

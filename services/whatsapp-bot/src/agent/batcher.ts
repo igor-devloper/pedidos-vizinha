@@ -6,7 +6,11 @@ export type BatcherOptions<T> = {
   quietMs: number;
   /** Espera máxima (ms) desde a primeira mensagem do lote, mesmo que o cliente continue escrevendo. */
   maxWaitMs: number;
-  onFlush: (key: string, items: T[]) => Promise<void>;
+  /**
+   * `hasNewer` diz se chegou mensagem durante o processamento. Devolver "refazer" (sem ter respondido nada)
+   * junta este lote ao próximo: o cliente recebe uma resposta só, com tudo o que escreveu.
+   */
+  onFlush: (key: string, items: T[], turn: { hasNewer: () => boolean }) => Promise<void | "refazer">;
   onError?: (key: string, error: unknown) => void;
 };
 
@@ -15,7 +19,12 @@ type Slot<T> = {
   firstAt: number;
   timer: ReturnType<typeof setTimeout> | null;
   running: boolean;
+  /** Vezes seguidas em que o lote foi refeito. */
+  redone: number;
 };
+
+/** Cliente que não para de escrever: na terceira vez responde com o que tem. */
+const MAX_REDO = 2;
 
 export function createBatcher<T>(options: BatcherOptions<T>) {
   const slots = new Map<string, Slot<T>>();
@@ -28,7 +37,13 @@ export function createBatcher<T>(options: BatcherOptions<T>) {
     slot.items = [];
     slot.running = true;
     try {
-      await options.onFlush(key, items);
+      const result = await options.onFlush(key, items, { hasNewer: () => slot.items.length > 0 && slot.redone < MAX_REDO });
+      if (result === "refazer" && slot.items.length > 0) {
+        slot.items = [...items, ...slot.items];
+        slot.redone += 1;
+      } else {
+        slot.redone = 0;
+      }
     } catch (error) {
       options.onError?.(key, error);
     } finally {
@@ -53,7 +68,7 @@ export function createBatcher<T>(options: BatcherOptions<T>) {
     push(key: string, item: T) {
       let slot = slots.get(key);
       if (!slot) {
-        slot = { items: [], firstAt: Date.now(), timer: null, running: false };
+        slot = { items: [], firstAt: Date.now(), timer: null, running: false, redone: 0 };
         slots.set(key, slot);
       }
       if (slot.items.length === 0) slot.firstAt = Date.now();

@@ -24,13 +24,14 @@ import {
   needsMenuAfterReply,
 } from "./guard.js";
 import { applyStock, type AgentProduct } from "./cart.js";
-import { stockShortage, stockShortageMessage } from "./stock-notice.js";
+import { flavorsNotice, stockShortage, stockShortageMessage } from "./stock-notice.js";
 import { calendarLines, calendarNotice, calendarReply, contradictionNotice, dayStatus, findCalendarContradictions, mentionedDates, type DayStatus } from "./calendar.js";
 import { nameFromProfile } from "./customer-name.js";
 import { knownAddressText } from "./address-check.js";
 import { knownFlavorTexts } from "./flavor-check.js";
 import { asksForNewOrder, claimsOrderChange, customerOrdersNotice, existingOrderReply, mentionsExistingOrder, orderLines, type CustomerOrder } from "./customer-orders.js";
 import { alreadyToldClosed, BOT_NAME, claimsBooked, claimsTalkedToOwner, closedAgreedDay, closedDayNotice, closedDayReply, explainsPaymentRule, INTRO_VALID_DAYS, introMessage, NOT_BOOKED_REPLY, PAY_LATER_REMINDER, saysAlreadyPaid, tellsClosed, willPayLater } from "./unpaid-order.js";
+import { priceNotice, spokenMoney } from "./preco.js";
 import { createGeminiModel } from "./gemini-model.js";
 import { buildSystemPrompt } from "./prompt.js";
 import { createSiteApi, type StoreInfo } from "./site-api.js";
@@ -127,8 +128,8 @@ export async function handleAgentTurn(
   job: InboundMessageJob,
   lead: BotLead | null,
   initialDraft: WhatsappDraft,
-  options: { draftExpired?: boolean } = {},
-) {
+  options: { draftExpired?: boolean; hasNewer?: () => boolean } = {},
+): Promise<void | "refazer"> {
   let draft: WhatsappDraft = initialDraft;
   let sentCount = 0;
   /** Apresentação do bot, enviada antes da primeira resposta da conversa. */
@@ -330,6 +331,10 @@ export async function handleAgentTurn(
       text: `[Sistema] ${mentioned.name} ESTÁ na área de entrega (taxa ${mentioned.feeText}). Não diga que não entregamos lá.`,
     });
   }
+  const price = priceNotice(job.text, products);
+  if (price) history.at(-1)?.parts.push({ text: price });
+  const flavors = flavorsNotice(job.text, products);
+  if (flavors) history.at(-1)?.parts.push({ text: flavors });
   if (job.quotedText) {
     history.at(-1)?.parts.push({ text: `[Sistema] O cliente respondeu citando esta mensagem da conversa: "${job.quotedText}"` });
   }
@@ -376,6 +381,7 @@ export async function handleAgentTurn(
   // Valores em reais que o modelo pode citar: cardápio, taxas de entrega, retratos do pedido e
   // resultados das ferramentas. Qualquer outro valor é invenção e a resposta é barrada.
   const allowedMoney = catalogMoney(products);
+  for (const value of spokenMoney(job.text, products)) allowedMoney.add(value);
   for (const area of deliveryFees) allowedMoney.add(Number(area.fee.toFixed(2)));
   for (const order of customerOrders) allowedMoney.add(Number(order.total.toFixed(2)));
 
@@ -478,6 +484,11 @@ export async function handleAgentTurn(
       },
       "Agent turn finished"
     );
+
+    // Chegou mensagem enquanto o modelo pensava e nada foi enviado: responde tudo junto, em vez de duas vezes.
+    if (sentCount === 0 && options.hasNewer?.() && !result.toolCalls.some((call) => ["chamar_humano", "cancelar_pedido", "finalizar_pedido"].includes(call.name))) {
+      return "refazer";
+    }
 
     if (result.exceededRounds) {
       await logMessage(job.instanceId, job.remoteJid, "event", "O agente passou do limite de rodadas de ferramentas");
